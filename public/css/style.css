@@ -1032,3 +1032,12 @@ details.guide[open] > summary::after { content: "−"; }
 @media (max-width: 900px) { .suivi-grid { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .cov-sdd li { grid-template-columns: 34px 1fr; } .cov-sdd li .s { grid-column: 2; } .cov-bar { width: 70px; } }
 @media (max-width: 600px) { .vol-day { flex-basis: 100%; } }
+
+/* liens courts à partager (public/js/liens.js) */
+.short-link { display: grid; gap: 6px; }
+.short-row, .short-new { gap: 6px; flex-wrap: wrap; align-items: center; }
+.short-url { font-size: 1.05rem; padding: 4px 10px; border-radius: 8px; background: var(--paper-2); }
+.short-url b { color: var(--a); }
+.short-prefix { color: var(--ink-2); margin-left: 4px; }
+.short-new input { margin: 0; }
+.short-under { margin: 6px 0 4px 26px; }

@@ -1,4 +1,5 @@
 // Bénévoles : inscription publique, espace personnel, planning de l'équipe et suivi (la calibration reste dans le code, mais n'est plus proposée)
+import { shortLinkBox } from './liens.js';
 import { api, esc, toast, setTitle, plate, frDate, longDate, fmt, pct, csvCell } from './ui.js';
 import { COM_LEVELS, computeScore } from './shared.js';
 
@@ -346,8 +347,10 @@ export async function benevolesTab(box, exam) {
         <div>
           <div class="row"><label class="check" style="margin:0"><input type="checkbox" id="b-open" ${D.open ? 'checked' : ''}><span>Inscriptions des <strong>bénévoles</strong> ouvertes</span></label>
             <button class="small" id="b-copy">Copier le lien bénévoles</button></div>
+          <div id="b-short" class="short-under"></div>
           <div class="row" style="margin-top:8px"><label class="check" style="margin:0"><input type="checkbox" id="e-open" ${D.evaluators_open ? 'checked' : ''}><span>Inscriptions des <strong>évaluateurs</strong> ouvertes</span></label>
             <button class="small" id="e-copy">Copier le lien évaluateurs</button></div>
+          <div id="e-short" class="short-under"></div>
         </div>
         <div class="row"><label for="b-per" class="small" style="margin:0">Évaluateurs par salle</label>
           <select id="b-per" style="width:auto">${[1, 2, 3].map((n) => `<option ${n === D.per_room ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
@@ -395,6 +398,9 @@ export async function benevolesTab(box, exam) {
     box.querySelector('#b-copy').addEventListener('click', async () => { await navigator.clipboard?.writeText(link).catch(() => {}); toast(D.open ? 'Lien copié' : 'Lien copié. Pense à ouvrir les inscriptions.'); });
     box.querySelector('#e-open').addEventListener('change', async (e) => { await api(`/exams/${exam.id}/benevoles/settings`, { method: 'PUT', body: { evaluators_open: e.target.checked } }); D.evaluators_open = e.target.checked; toast(D.evaluators_open ? 'Inscriptions des évaluateurs ouvertes' : 'Inscriptions des évaluateurs fermées'); });
     box.querySelector('#e-copy').addEventListener('click', async () => { await navigator.clipboard?.writeText(linkEval).catch(() => {}); toast(D.evaluators_open ? 'Lien évaluateurs copié' : 'Lien copié. Pense à ouvrir les inscriptions des évaluateurs.'); });
+    const yy = String(exam.starts_on || '').slice(2, 4);
+    shortLinkBox(box.querySelector('#b-short'), `#/benevole/${exam.id}`, { placeholder: `benevoles${yy}` });
+    shortLinkBox(box.querySelector('#e-short'), `#/evaluateur/${exam.id}`, { placeholder: `evaluateurs${yy}` });
     box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => { await navigator.clipboard?.writeText(`${location.origin}/#/?role=evaluateur&code=${b.dataset.copy}`).catch(() => {}); toast('Lien personnel copié'); }));
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
       const s = sById[b.closest('tr').dataset.s];
