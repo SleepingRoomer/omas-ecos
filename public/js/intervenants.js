@@ -3,6 +3,7 @@
 import { api, esc, toast, setTitle, downloadCsv, confirmBox, atelierPlate } from './ui.js';
 import { atelierNo } from './jp-shared.js';
 import { SPECIALTIES } from './shared.js';
+import { shortLinkBox } from './liens.js';
 
 const longDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 const shortDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
@@ -108,11 +109,6 @@ export async function intervenantsTab(box, jp) {
     const used = s ? new Set(Object.values(plan[s.id]).map(Number)) : new Set();
     const filled = (sid) => ateliers.filter((a) => plan[sid][a.code]).length;
     box.innerHTML = `
-      <div class="panel"><div class="row between"><div><strong>Lien de recrutement des intervenants</strong>
-        <div class="small muted">À la place du Google Form : chacun indique ses demi-journées et les gestes qu'il aimerait montrer, et reçoit une confirmation par e-mail.</div></div>
-        <label class="check" style="margin:0"><input type="checkbox" id="iv-open" ${jp.intervenants_open ? 'checked' : ''}><span>Inscriptions ouvertes</span></label></div>
-        <div class="row" style="margin-top:10px"><input type="text" readonly value="${esc(link)}" style="max-width:420px" aria-label="Lien"><button class="small" id="iv-copy">Copier le lien</button><a class="btn small quiet" href="${esc(link)}" target="_blank">Voir le formulaire</a></div></div>
-
       <div class="facts"><div><div class="v">${people.length}</div><div class="l">intervenants inscrits</div></div>
         ${slots.map((x) => `<div><div class="v">${filled(x.id)}<span class="faint"> / ${ateliers.length}</span></div><div class="l">${esc(slotLabel(x))}</div></div>`).join('')}</div>
 
@@ -147,11 +143,6 @@ export async function intervenantsTab(box, jp) {
   };
 
   const bind = () => {
-    box.querySelector('#iv-open').addEventListener('change', async (e) => {
-      try { await api(`/jp/${jp.id}`, { method: 'PATCH', body: { intervenants_open: e.target.checked ? 1 : 0 } }); jp.intervenants_open = e.target.checked ? 1 : 0; toast(e.target.checked ? 'Inscriptions des intervenants ouvertes' : 'Inscriptions des intervenants fermées'); }
-      catch (err) { toast(err.message, 'error'); e.target.checked = !e.target.checked; }
-    });
-    box.querySelector('#iv-copy').addEventListener('click', async () => { await navigator.clipboard?.writeText(link).catch(() => {}); toast(jp.intervenants_open ? 'Lien copié' : 'Lien copié. Pense à ouvrir les inscriptions.'); });
     box.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => { open = Number(b.dataset.slot); draw(); }));
     box.querySelectorAll('[data-at]').forEach((sel) => sel.addEventListener('change', () => { plan[open][sel.dataset.at] = Number(sel.value) || null; draw(); }));
     box.querySelector('#iv-auto')?.addEventListener('click', () => { auto(open); draw(); toast('Ateliers complétés. Vérifie, puis enregistre.'); });
@@ -167,8 +158,25 @@ export async function intervenantsTab(box, jp) {
     box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
       const p = byId[b.closest('tr').dataset.p];
       if (!confirmBox(`Retirer ${name(p)} des intervenants ? Ses affectations restent jusqu'à ce que tu les changes.`)) return;
-      try { await api(`/intervenants/${p.id}`, { method: 'DELETE' }); intervenantsTab(box, jp); } catch (err) { toast(err.message, 'error'); }
+      try { await api(`/intervenants/${p.id}`, { method: 'DELETE' }); intervenantsTab(outer, jp); } catch (err) { toast(err.message, 'error'); }
     }));
   };
+
+  // en haut, dessiné une seule fois : ouverture des inscriptions, lien court à partager, lien complet
+  const outer = box;
+  outer.innerHTML = `<div class="panel"><div class="row between"><div><strong>Lien de recrutement des intervenants</strong>
+      <div class="small muted">À la place du Google Form : chacun indique ses demi-journées et les gestes qu'il aimerait montrer, et reçoit une confirmation par e-mail.</div></div>
+      <label class="check" style="margin:0"><input type="checkbox" id="iv-open" ${jp.intervenants_open ? 'checked' : ''}><span>Inscriptions ouvertes</span></label></div>
+      <div id="iv-short" style="margin-top:10px"></div>
+      <div class="row small" style="margin-top:8px"><span class="muted">Lien complet :</span><a href="${esc(link)}" target="_blank">${esc(link.replace(/^https?:\/\//, ''))}</a><button class="small quiet" id="iv-copy">Copier</button></div></div>
+    <div id="iv-body"></div>`;
+  outer.querySelector('#iv-open').addEventListener('change', async (e) => {
+    try { await api(`/jp/${jp.id}`, { method: 'PATCH', body: { intervenants_open: e.target.checked ? 1 : 0 } }); jp.intervenants_open = e.target.checked ? 1 : 0; toast(e.target.checked ? 'Inscriptions des intervenants ouvertes' : 'Inscriptions des intervenants fermées'); }
+    catch (err) { toast(err.message, 'error'); e.target.checked = !e.target.checked; }
+  });
+  outer.querySelector('#iv-copy').addEventListener('click', async () => { await navigator.clipboard?.writeText(link).catch(() => {}); toast('Lien complet copié'); });
+  const yy = String(jp.starts_on || '').slice(2, 4);
+  shortLinkBox(outer.querySelector('#iv-short'), `#/intervenant/${jp.id}`, { placeholder: yy ? `jp${yy}` : 'jp26' });
+  box = outer.querySelector('#iv-body');
   draw();
 }

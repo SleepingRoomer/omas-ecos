@@ -26,6 +26,7 @@ import { registerMessages } from './messages.js';
 import { registerRedaction, leadIds } from './redaction.js';
 import { registerIntervenants } from './intervenants.js';
 import { canonicalRedirect } from './domain.js';
+import { registerLinks, shortLinkResponse } from './links.js';
 
 const app = new Hono().basePath('/api');
 const COOKIE = 'omas_s';
@@ -1064,16 +1065,24 @@ registerClaims(app, { need, httpError, all, one, run });
 registerDemo(app, { need, httpError, all, one, run, freshCodes, multiInsert, batch });
 registerRedaction(app, { need, httpError, all, one, run, uniqueCode });
 registerIntervenants(app, { need, httpError, all, one, run, parse });
+registerLinks(app, { need, httpError });
 
 app.all('*', () => { throw httpError(404, 'Route inconnue'); });
 
 // la tâche planifiée (tous les jours en fin d'après-midi) : rappels de la veille, purge des connexions expirées
 export default {
-  // le Worker ne voit que /api/* et la page d'accueil « / » (run_worker_first dans wrangler.jsonc) : le reste part des fichiers
-  fetch: (request, env, ctx) => {
+  // le Worker voit /api/*, la page d'accueil et les liens courts (/jp26) ; js, css, images et polices partent
+  // directement des fichiers (run_worker_first dans wrangler.jsonc)
+  fetch: async (request, env, ctx) => {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return app.fetch(request, env, ctx);
-    return canonicalRedirect(request, env) || env.ASSETS.fetch(request);
+    const moved = canonicalRedirect(request, env);
+    if (moved) return moved;
+    if (url.pathname !== '/') {
+      const short = await shortLinkResponse(request, env).catch(() => null);
+      if (short) return short;
+    }
+    return env.ASSETS.fetch(request);
   },
   // deux déclencheurs : 16 h UTC pour la tâche du soir, toutes les heures pour la liste d'attente
   scheduled: (event, env, ctx) => ctx.waitUntil(event.cron === '0 16 * * *' ? nightly(env) : hourly(env)),
