@@ -1,5 +1,6 @@
-// Banque de stations (reprendre une station déjà écrite) et fichiers attachés aux stations (images, PDF)
+// Banque de stations (reprendre une station déjà écrite) et fichiers attachés aux stations (images, PDF, vidéos)
 import { loadExamState } from './state.js';
+import { VIDEO_MIMES, putVideo, serveVideo } from './media.js';
 const MIMES = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46], 'application/pdf': [0x25, 0x50, 0x44, 0x46] };
 const MAX = 1900000; // une ligne D1 ne dépasse pas 2 Mo
 
@@ -47,10 +48,13 @@ export function registerBanque(app, h) {
     const n = await one(db, 'SELECT COUNT(*) AS n FROM evaluations WHERE station_id = ?', target.id);
     if (n.n) throw httpError(400, 'Des grilles ont déjà été saisies dans cette salle : on ne remplace pas une station déjà jouée.');
     const before = await all(db, 'SELECT id FROM station_files WHERE station_id = ? ORDER BY id', src.id);
-    await db.batch([
+    // les vidéos ne sont pas recopiées dans R2 : les deux stations citent la même clé
+    const copy = (withKey) => db.batch([
       db.prepare('DELETE FROM station_files WHERE station_id = ?').bind(target.id),
-      db.prepare(`INSERT INTO station_files (station_id, name, mime, size, data) SELECT ?, name, mime, size, data FROM station_files WHERE station_id = ? ORDER BY id`).bind(target.id, src.id),
+      db.prepare(`INSERT INTO station_files (station_id, name, mime, size, data${withKey ? ', r2_key' : ''})
+        SELECT ?, name, mime, size, data${withKey ? ', r2_key' : ''} FROM station_files WHERE station_id = ? ORDER BY id`).bind(target.id, src.id),
     ]);
+    await copy(true).catch(() => copy(false)); // sans la migration 0016, pas de colonne r2_key (et donc pas de vidéo)
     const after = await all(db, 'SELECT id FROM station_files WHERE station_id = ? ORDER BY id', target.id);
     const map = Object.fromEntries(before.map((f, i) => [f.id, after[i]?.id]));
     const content = parse(src.content, {});
@@ -83,17 +87,28 @@ export function registerBanque(app, h) {
     const { st, rights } = await stationFor(c, c.req.param('id'));
     if (!rights.editable) throw httpError(403, 'La station n\'est pas modifiable à cette étape.');
     const mime = (c.req.header('Content-Type') || '').split(';')[0].trim();
-    if (!MIMES[mime]) throw httpError(400, 'Formats acceptés : JPEG, PNG, WebP ou PDF.');
-    const buf = await c.req.arrayBuffer();
-    if (!buf.byteLength) throw httpError(400, 'Fichier vide');
-    if (buf.byteLength > MAX) throw httpError(400, 'Fichier trop lourd (1,9 Mo au plus). Pour un PDF, réduis-le ; les images sont réduites automatiquement.');
-    const head = new Uint8Array(buf.slice(0, 12));
-    if (!MIMES[mime].every((b, i) => head[i] === b) || (mime === 'image/webp' && String.fromCharCode(...head.slice(8, 12)) !== 'WEBP')) throw httpError(400, 'Le contenu du fichier ne correspond pas à son type.');
+    if (!MIMES[mime] && !VIDEO_MIMES.includes(mime)) throw httpError(400, 'Formats acceptés : JPEG, PNG, WebP, PDF, ou une vidéo MP4, MOV ou WebM.');
     const count = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM station_files WHERE station_id = ?', st.id);
     if (count.n >= 20) throw httpError(400, '20 fichiers au plus par station.');
     let name = 'document';
     try { name = decodeURIComponent(c.req.header('X-Filename') || 'document'); } catch { /* nom illisible */ }
     name = name.replace(/[\\/\r\n"]/g, '_').slice(0, 120) || 'document';
+    if (VIDEO_MIMES.includes(mime)) {
+      const v = await putVideo(c.env, st.id, c.req.raw, mime);
+      try {
+        const r = await c.env.DB.prepare("INSERT INTO station_files (station_id, name, mime, size, data, r2_key) VALUES (?,?,?,?,X'',?)").bind(st.id, name, mime, v.size, v.key).run();
+        return c.json({ id: r.meta.last_row_id, name, mime, size: v.size });
+      } catch (e) {
+        await c.env.MEDIA.delete(v.key).catch(() => {});
+        if (/r2_key/.test(String(e.message))) throw httpError(503, 'Les vidéos ne sont pas encore prêtes : il manque la migration 0016 dans la base (voir État du système).');
+        throw e;
+      }
+    }
+    const buf = await c.req.arrayBuffer();
+    if (!buf.byteLength) throw httpError(400, 'Fichier vide');
+    if (buf.byteLength > MAX) throw httpError(400, 'Fichier trop lourd (1,9 Mo au plus). Pour un PDF, réduis-le ; les images sont réduites automatiquement.');
+    const head = new Uint8Array(buf.slice(0, 12));
+    if (!MIMES[mime].every((b, i) => head[i] === b) || (mime === 'image/webp' && String.fromCharCode(...head.slice(8, 12)) !== 'WEBP')) throw httpError(400, 'Le contenu du fichier ne correspond pas à son type.');
     const r = await c.env.DB.prepare('INSERT INTO station_files (station_id, name, mime, size, data) VALUES (?,?,?,?,?)').bind(st.id, name, mime, buf.byteLength, buf).run();
     return c.json({ id: r.meta.last_row_id, name, mime, size: buf.byteLength });
   });
@@ -125,6 +140,7 @@ export function registerBanque(app, h) {
         if (!E?.eval.open) throw httpError(403, 'La saisie est fermée.');
       }
     }
+    if (f.r2_key) return serveVideo(c.env, f, c.req.raw);
     const bytes = f.data instanceof ArrayBuffer ? f.data : new Uint8Array(f.data);
     return new Response(bytes, { headers: {
       'Content-Type': f.mime, 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`,
