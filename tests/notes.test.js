@@ -97,3 +97,16 @@ test('export HelloAsso fictif : reconnu par l\'import, adresses fictives, rembou
   assert.equal(rows.slice(1).filter((r) => isCancelled(r[g.status])).length, 3);
   assert.equal(new Set(rows.slice(1).map((r) => r[g.email])).size, 65);
 });
+
+test('réserve : délai en jours compté depuis l\'arrivée de la station à l\'étape', () => {
+  const st = { status: 'relecture_pair', peer_id: 4, step_at: '2026-11-02 21:30:00' }; // 22 h 30 à Paris, donc le 2 novembre
+  const D = { relecture_pair: 7 };
+  assert.deepEqual(stepDeadline(st, D, Date.parse('2026-11-05T10:00:00Z')), { date: '2026-11-09', late: 0, left: 4 });
+  assert.deepEqual(stepDeadline(st, D, Date.parse('2026-11-12T10:00:00Z')), { date: '2026-11-09', late: 3, left: 0 });
+  // arrivée à 23 h 30 UTC : déjà le lendemain à Paris
+  assert.equal(stepDeadline({ ...st, step_at: '2026-11-02 23:30:00' }, D).date, '2026-11-10');
+  // sans date d'arrivée connue, ou avec un délai invalide : pas d'échéance
+  assert.equal(stepDeadline({ ...st, step_at: null }, D), null);
+  assert.equal(stepDeadline(st, { relecture_pair: 0 }), null);
+  assert.equal(stepDeadline(st, { relecture_pair: '7' }), null);
+});

@@ -383,12 +383,15 @@ app.delete('/people/:id', need('admin'), async (c) => {
 
 // ---------- stations ----------
 
+// Arrivée de la station à son étape actuelle : le dernier passage noté dans l'historique (sert aux délais de la réserve)
+const STEP_AT_SQL = "(SELECT MAX(r.created_at) FROM reviews r WHERE r.station_id = s.id AND r.action != 'comment')";
 const STATION_LIST_SQL = `SELECT s.id, s.exam_id, s.slot, s.played, s.domain, s.type, s.discipline, s.title, s.status,
   s.author_id, s.peer_id, s.expert_id, s.eval_code, s.updated_at,
   a.name AS author_name, p.name AS peer_name, x.name AS expert_name, e.name AS exam_name, e.planning AS exam_planning,
   json_extract(s.content, '$.identite.sdd') AS sdd, json_extract(s.content, '$.identite.item') AS item,
   (SELECT COUNT(*) FROM evaluations v WHERE v.station_id = s.id) AS n_evaluations,
-  (SELECT COUNT(*) FROM reviews r WHERE r.station_id = s.id AND r.action = 'comment') AS n_comments
+  (SELECT COUNT(*) FROM reviews r WHERE r.station_id = s.id AND r.action = 'comment') AS n_comments,
+  ${STEP_AT_SQL} AS step_at
   FROM stations s
   JOIN exams e ON e.id = s.exam_id
   LEFT JOIN people a ON a.id = s.author_id
@@ -420,7 +423,8 @@ app.patch('/stations/:id', need('admin', 'lead'), async (c) => {
   }
   if (b.status && !STATUSES[b.status]) throw httpError(400, 'Statut inconnu');
   // une station attribuée passe automatiquement en rédaction
-  if ('author_id' in b && b.author_id && st.status === 'a_attribuer' && !('status' in b)) { sets.push('status = ?'); vals.push('redaction'); }
+  const assigned = 'author_id' in b && b.author_id && st.status === 'a_attribuer' && !('status' in b);
+  if (assigned) { sets.push('status = ?'); vals.push('redaction'); }
   if (b.regen_code) { sets.push('eval_code = ?'); vals.push(await uniqueCode(db)); }
   if (sets.length) {
     sets.push("updated_at = datetime('now')");
@@ -429,6 +433,11 @@ app.patch('/stations/:id', need('admin', 'lead'), async (c) => {
   if (b.status && b.status !== st.status) {
     await run(db, 'INSERT INTO reviews (station_id, author_name, stage, action, comment) VALUES (?,?,?,?,?)',
       st.id, c.get('session').kind === 'admin' ? 'Administrateur' : c.get('session').name, st.status, 'status', `Statut changé : ${STATUSES[st.status]} → ${STATUSES[b.status]}`);
+  }
+  // l'attribution fait passer la station en rédaction : on le note, c'est le point de départ du délai de rédaction
+  if (assigned) {
+    await run(db, 'INSERT INTO reviews (station_id, author_name, stage, action, comment) VALUES (?,?,?,?,?)',
+      st.id, c.get('session').kind === 'admin' ? 'Administrateur' : c.get('session').name, st.status, 'status', `Statut changé : ${STATUSES.a_attribuer} → ${STATUSES.redaction}`);
   }
   // la station arrive chez quelqu'un (nouvelle étape ou nouvelle personne sur l'étape en cours) : on le prévient
   if ((b.status && b.status !== st.status) || ['author_id', 'peer_id', 'expert_id'].some((f) => f in b && b[f] && b[f] !== st[f])) notifyStepLater(c, st.id);
@@ -440,7 +449,9 @@ app.put('/exams/:id/writing', need('admin', 'lead'), async (c) => {
   const E = await loadExamState(c.env.DB, c.req.param('id'));
   if (!E) throw httpError(404, 'Session introuvable');
   const b = (await c.req.json()).deadlines || {};
-  const deadlines = Object.fromEntries(Object.entries(b).filter(([k, v]) => STATUSES[k] && /^\d{4}-\d{2}-\d{2}$/.test(v)));
+  // une date par étape (session) ou un délai en jours depuis l'arrivée à l'étape (réserve)
+  const ok = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) || (Number.isInteger(v) && v >= 1 && v <= 365);
+  const deadlines = Object.fromEntries(Object.entries(b).filter(([k, v]) => STATUSES[k] && ok(v)));
   await run(c.env.DB, 'UPDATE exams SET planning = ? WHERE id = ?', JSON.stringify({ ...E.planning, writing_deadlines: deadlines }), E.exam.id);
   return c.json({ ok: true, deadlines });
 });
@@ -567,10 +578,11 @@ app.post('/stations/:id/review', need('admin', 'auteur'), async (c) => {
       if (errors.length) throw httpError(400, `Validation impossible : ${errors.length} point(s) bloquant(s) dans la check-list.`);
     }
     await run(db, "UPDATE stations SET status = ?, updated_at = datetime('now') WHERE id = ?", step.to, st.id);
-    notifyStepLater(c, st.id);
   }
+  // l'historique d'abord : il date l'arrivée à la nouvelle étape, que l'e-mail reprend pour l'échéance
   await run(db, 'INSERT INTO reviews (station_id, author_name, stage, action, comment) VALUES (?,?,?,?,?)',
     st.id, s.name || 'Administrateur', st.status, action, text || null);
+  if (action !== 'comment') notifyStepLater(c, st.id);
   return c.json({ ok: true });
 });
 

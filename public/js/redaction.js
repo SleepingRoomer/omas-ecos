@@ -29,7 +29,7 @@ export async function reserveView(app, base = '#/redaction') {
   setTitle('Réserve de stations');
   app.innerHTML = `<a class="back" href="${base === '#/admin' ? '#/admin' : '#/redaction'}">${base === '#/admin' ? 'Sessions' : 'Mes stations'}</a>
     <h1>Réserve de stations</h1>
-    <p class="lede">Des stations écrites sans attendre une session : elles suivent le même circuit de relecture. Une fois validées, on les reprend dans une salle depuis l'onglet Stations d'une session, bouton « Banque ».</p>
+    <p class="lede">Des stations écrites sans attendre une session. Elles suivent le circuit complet : rédaction, relecture par un pair, relecture experte, corrections et validation, avec un e-mail à chaque personne quand la station arrive chez elle et le récapitulatif du lundi. Une fois validées, on les reprend dans une salle depuis l'onglet Stations d'une session, bouton « Banque ».</p>
     <div id="st-box"></div>`;
-  await stationsTab(app.querySelector('#st-box'), { ...O.reserve, planning: '{}' }, { lead: base !== '#/admin', reserve: true });
+  await stationsTab(app.querySelector('#st-box'), { planning: '{"reserve":1}', ...O.reserve }, { lead: base !== '#/admin', reserve: true });
 }

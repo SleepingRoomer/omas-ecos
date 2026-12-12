@@ -279,10 +279,22 @@ export const STEP_OWNER = { redaction: 'author', relecture_pair: 'peer', relectu
 export const DEADLINE_STEPS = ['redaction', 'relecture_pair', 'relecture_expert', 'test', 'corrections', 'validation'];
 export const ownerId = (st) => ({ author: st.author_id, peer: st.peer_id, expert: st.expert_id }[STEP_OWNER[st.status]] ?? null);
 
-// Échéance de l'étape en cours (date « AAAA-MM-JJ » fixée par l'équipe) et retard en jours, à l'heure de Paris
+// Échéance de l'étape en cours et retard en jours, à l'heure de Paris. Deux façons de fixer l'échéance d'une étape :
+// - une date « AAAA-MM-JJ », la même pour toutes les stations (sessions) ;
+// - un nombre de jours compté depuis l'arrivée de la station à l'étape (`st.step_at`, heure UTC de SQLite), pour la réserve,
+//   qui n'a pas de date de session.
 export function stepDeadline(st, deadlines, now = Date.now()) {
-  const d = deadlines?.[st.status];
-  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || !STEP_OWNER[st.status]) return null;
+  const v = deadlines?.[st.status];
+  if (!STEP_OWNER[st.status]) return null;
+  let d = null;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) d = v;
+  else if (Number.isInteger(v) && v > 0 && st.step_at) {
+    const start = new Date(`${String(st.step_at).replace(' ', 'T')}Z`);
+    if (Number.isNaN(start.getTime())) return null;
+    const day = start.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+    d = new Date(Date.parse(`${day}T12:00:00Z`) + v * 864e5).toISOString().slice(0, 10);
+  }
+  if (!d) return null;
   const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
   const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${d}T12:00:00Z`)) / 864e5);
   return { date: d, late: days > 0 ? days : 0, left: days <= 0 ? -days : 0 };

@@ -165,11 +165,15 @@ export async function stationsTab(box, exam, o = {}) {
       <div><div class="v">${late}</div><div class="l">sans rédacteur</div></div>
       <div><div class="v" style="${overdue ? 'color:var(--ko)' : ''}">${overdue}</div><div class="l">en retard sur l'échéance</div></div>
     </div>
-    ${o.reserve ? '' : `<details class="panel" ${Object.keys(DL).length ? '' : 'open'}><summary style="cursor:pointer"><strong>Échéances du circuit de rédaction</strong>
-      <span class="small muted">${Object.keys(DL).length ? `${Object.keys(DL).length} étape(s) datée(s)` : 'aucune date pour l\'instant'}</span></summary>
-      <p class="small muted">Une date limite par étape, pour toutes les stations de la session. La personne qui reçoit une station est prévenue par e-mail avec la date ; chaque lundi, chacun reçoit la liste de ce qui l'attend (en retard ou à rendre dans la semaine), et les organisateurs le tableau des retards à l'adresse de réponse des e-mails.</p>
-      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${DEADLINE_STEPS.map((k) => `<div><label for="dl-${k}" style="margin-top:0">${esc(STATUSES[k])}</label><input type="date" id="dl-${k}" data-dl="${k}" value="${esc(DL[k] || '')}"></div>`).join('')}</div>
-      <div class="row" style="margin-top:12px"><button class="small primary" id="dl-save">Enregistrer les échéances</button>${o.lead ? '' : '<button class="small quiet" id="dl-recap">Envoyer le récapitulatif maintenant</button>'}</div></details>`}
+    <details class="panel" ${Object.keys(DL).length ? '' : 'open'}><summary style="cursor:pointer"><strong>Échéances du circuit de rédaction</strong>
+      <span class="small muted">${Object.keys(DL).length ? `${Object.keys(DL).length} étape(s) ${o.reserve ? 'avec un délai' : 'datée(s)'}` : `aucun${o.reserve ? ' délai' : 'e date'} pour l'instant`}</span></summary>
+      <p class="small muted">${o.reserve
+        ? 'La réserve n\'a pas de date de session : chaque étape a un délai en jours, compté à partir du moment où la station y arrive.'
+        : 'Une date limite par étape, pour toutes les stations de la session.'} La personne qui reçoit une station est prévenue par e-mail avec l'échéance ; chaque lundi, chacun reçoit la liste de ce qui l'attend (en retard ou à rendre dans la semaine), et les organisateurs le tableau des retards à l'adresse de réponse des e-mails.</p>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">${DEADLINE_STEPS.map((k) => `<div><label for="dl-${k}" style="margin-top:0">${esc(STATUSES[k])}</label>${o.reserve
+        ? `<div class="row" style="flex-wrap:nowrap;gap:6px"><input type="number" min="1" max="365" step="1" inputmode="numeric" id="dl-${k}" data-dl="${k}" value="${esc(Number.isInteger(DL[k]) ? DL[k] : '')}" style="max-width:90px"><span class="small muted">jours</span></div>`
+        : `<input type="date" id="dl-${k}" data-dl="${k}" value="${esc(typeof DL[k] === 'string' ? DL[k] : '')}">`}</div>`).join('')}</div>
+      <div class="row" style="margin-top:12px"><button class="small primary" id="dl-save">Enregistrer les échéances</button>${o.lead ? '' : '<button class="small quiet" id="dl-recap">Envoyer le récapitulatif maintenant</button>'}</div></details>
     ${active.length ? '' : `<p class="alert warn">Ajoute d'abord des rédacteurs et des relecteurs dans <a href="${o.lead ? '#/redaction/personnes' : '#/admin/personnes'}">Rédacteurs et relecteurs</a> pour attribuer les stations.</p>`}
     <div class="row" style="margin:6px 0 12px"><span class="spacer"></span>
       ${o.lead ? '' : `<a class="btn small" href="#/admin/suivi">Suivi des stations</a>${o.reserve ? '' : '<a class="btn small" href="#/admin/reserve">Réserve</a>'}`}
@@ -213,7 +217,8 @@ export async function stationsTab(box, exam, o = {}) {
     try { await api(`/stations/${s.id}`, { method: 'DELETE' }); toast(`Station ${s.slot} supprimée`); stationsTab(box, exam, o); } catch (err) { toast(err.message, 'error'); }
   }));
   box.querySelector('#dl-save')?.addEventListener('click', async () => {
-    const deadlines = Object.fromEntries([...box.querySelectorAll('[data-dl]')].filter((i) => i.value).map((i) => [i.dataset.dl, i.value]));
+    const deadlines = Object.fromEntries([...box.querySelectorAll('[data-dl]')].filter((i) => i.value)
+      .map((i) => [i.dataset.dl, i.type === 'number' ? Math.round(Number(i.value)) : i.value]).filter(([, v]) => v !== 0 && !Number.isNaN(v)));
     try {
       await api(`/exams/${exam.id}/writing`, { method: 'PUT', body: { deadlines } }); toast('Échéances enregistrées');
       let P = {}; try { P = JSON.parse(exam.planning || '{}') || {}; } catch { /* pas de planning */ }
