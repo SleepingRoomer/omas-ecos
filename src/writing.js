@@ -12,6 +12,8 @@ const WHAT = {
   test: 'la faire tester au chronomètre par un externe, avec un PS', corrections: 'intégrer les retours',
 };
 
+// La réserve (stations écrites hors session) est une session cachée marquée dans son planning
+export const isReserve = (exam) => !!parse(exam.planning, {})?.reserve;
 export const deadlinesOf = (exam) => normalizePlanning(parse(exam.planning, null), exam).writing_deadlines || {};
 
 // Ajoute à chaque ligne de station son échéance d'étape (et retire le planning de la session)
@@ -23,7 +25,8 @@ export function withDeadlines(rows, now = Date.now()) {
 export async function notifyStep(env, db, stationId, url) {
   const S = await getSettings(db);
   if (!S.auto_writing) return;
-  const st = await db.prepare(`SELECT s.*, e.name AS exam_name, e.planning, e.starts_on, e.ends_on FROM stations s JOIN exams e ON e.id = s.exam_id WHERE s.id = ?`).bind(stationId).first();
+  const st = await db.prepare(`SELECT s.*, e.name AS exam_name, e.planning, e.starts_on, e.ends_on,
+    (SELECT MAX(r.created_at) FROM reviews r WHERE r.station_id = s.id AND r.action != 'comment') AS step_at FROM stations s JOIN exams e ON e.id = s.exam_id WHERE s.id = ?`).bind(stationId).first();
   if (!st || !WHAT[st.status]) return;
   const pid = ownerId(st);
   if (!pid) return;
@@ -39,7 +42,7 @@ export async function notifyStep(env, db, stationId, url) {
     subject: `${st.slot}${st.title ? ` « ${st.title} »` : ''} : à toi de jouer`,
     html: layout({
       title: `Bonjour ${first}, une station t'attend`,
-      intro: `La station <b>${esc(st.slot)}${st.title ? `, ${esc(st.title)}` : ''}</b> des <b>${esc(st.exam_name)}</b> vient d'arriver chez toi : il s'agit de ${WHAT[st.status]}.`,
+      intro: `La station <b>${esc(st.slot)}${st.title ? `, ${esc(st.title)}` : ''}</b> ${isReserve(st) ? 'de la <b>réserve de stations</b>' : `des <b>${esc(st.exam_name)}</b>`} vient d'arriver chez toi : il s'agit de ${WHAT[st.status]}.`,
       rows: [['Étape', esc(STATUSES[st.status])], ...(dl ? [['À rendre avant le', esc(longDate(dl.date))]] : []), ['Ton code', `<span style="letter-spacing:2px">${esc(p.code)}</span>`]],
       button: { url: redactionLink(url, p.code), label: 'Ouvrir la station' },
       after: 'Une question sur la station ? Laisse un commentaire dans l\'éditeur, le rédacteur et les relecteurs le verront.',
@@ -72,7 +75,8 @@ export async function weeklyRecap(env, { now = Date.now(), force = false } = {})
   if (!S.auto_writing) return { off: true };
   const week = isoWeek(now);
   const [stations, people, done] = await Promise.all([
-    db.prepare(`SELECT s.id, s.slot, s.title, s.status, s.author_id, s.peer_id, s.expert_id, s.updated_at, e.id AS exam_id, e.name AS exam_name, e.planning
+    db.prepare(`SELECT s.id, s.slot, s.title, s.status, s.author_id, s.peer_id, s.expert_id, s.updated_at, e.id AS exam_id, e.name AS exam_name, e.planning,
+      (SELECT MAX(r.created_at) FROM reviews r WHERE r.station_id = s.id AND r.action != 'comment') AS step_at
       FROM stations s JOIN exams e ON e.id = s.exam_id WHERE e.anonymized_at IS NULL AND s.status IN (${DEADLINE_STEPS.map(() => '?').join(',')})`).bind(...DEADLINE_STEPS).all(),
     db.prepare('SELECT id, name, email, code FROM people WHERE active = 1').all(),
     db.prepare("SELECT ref FROM mail_log WHERE kind = 'relance' AND ref LIKE ? AND status = 'sent'").bind(`%|${week}`).all().catch(() => ({ results: [] })),
@@ -109,7 +113,7 @@ export async function weeklyRecap(env, { now = Date.now(), force = false } = {})
       html: layout({
         title: 'Point du lundi sur la rédaction',
         intro: `${lateAll.length} station${lateAll.length > 1 ? 's ont' : ' a'} dépassé l'échéance de son étape. Les personnes concernées ont reçu leur récapitulatif.`,
-        rows: lateAll.sort((a, b) => b.dl.late - a.dl.late).map((r) => [`${r.exam_name}, ${r.slot}`, `${esc(STATUSES[r.status])} · ${esc(STEP_OWNER[r.status] === 'admin' ? 'organisateurs' : name(ownerId(r)))} · ${r.dl.late} j`]),
+        rows: lateAll.sort((a, b) => b.dl.late - a.dl.late).map((r) => [`${isReserve(r) ? 'Réserve' : r.exam_name}, ${r.slot}`, `${esc(STATUSES[r.status])} · ${esc(STEP_OWNER[r.status] === 'admin' ? 'organisateurs' : name(ownerId(r)))} · ${r.dl.late} j`]),
         button: { url: `${url}/#/admin`, label: 'Ouvrir INES' },
       }),
     });

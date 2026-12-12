@@ -47,7 +47,10 @@ export function registerRedaction(app, h) {
       (SELECT COUNT(*) FROM stations s WHERE s.exam_id = e.id AND s.played = 1) AS n_played
       FROM exams e WHERE e.id != ? AND e.anonymized_at IS NULL ORDER BY COALESCE(e.starts_on, '9999') DESC, e.id DESC`, reserve).catch(() => []);
     // le planning ne sert qu'aux échéances de rédaction : on ne renvoie que ça
-    return c.json({ reserve: { id: reserve, name: 'Réserve de stations' },
+    // délais du circuit propres à la réserve (en jours depuis l'arrivée de la station à l'étape)
+    const rp = await one(db, 'SELECT planning FROM exams WHERE id = ?', reserve);
+    let rw = {}; try { rw = JSON.parse(rp?.planning || '{}')?.writing_deadlines || {}; } catch { /* rien */ }
+    return c.json({ reserve: { id: reserve, name: 'Réserve de stations', planning: JSON.stringify({ reserve: 1, writing_deadlines: rw }) },
       sessions: sessions.map(({ planning, ...e }) => { let w = {}; try { w = JSON.parse(planning || '{}')?.writing_deadlines || {}; } catch { /* rien */ }
         return { ...e, planning: JSON.stringify({ writing_deadlines: w }) }; }) });
   });
@@ -63,6 +66,8 @@ export function registerRedaction(app, h) {
     const r = await run(db, `INSERT INTO stations (exam_id, slot, played, domain, type, discipline, title, author_id, status, eval_code)
       VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, reserve, `R${n}`, b.domain || null, b.type || 'SANS', b.discipline || null,
       String(b.title || '').trim().slice(0, 200) || null, mine, mine ? 'redaction' : 'a_attribuer', await uniqueCode(db));
+    // le point de départ du délai de rédaction quand la station est créée directement en rédaction
+    if (mine) await run(db, "INSERT INTO reviews (station_id, author_name, stage, action, comment) VALUES (?, ?, 'a_attribuer', 'status', 'Station créée dans la réserve')", r.meta.last_row_id, s.name || 'Responsable de rédaction');
     return c.json({ id: r.meta.last_row_id, slot: `R${n}` });
   });
 }

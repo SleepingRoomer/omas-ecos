@@ -33,6 +33,7 @@ export async function printView(app, exam, kind) {
     pages = ok.flatMap(({ st, c }) => c.documents.filter((d) => d.nom || d.file_id).map((d) => `<div class="sheet portrait doc-sheet">
       <div class="print-head"><span>Station ${esc(st.slot)}</span><span>${esc(d.remis_par || '')}</span></div><h2>${esc(d.nom || '')}</h2>
       ${d.file_id && /^image\//.test(d.file_mime || '') ? `<img src="/api/files/${d.file_id}" alt="${esc(d.nom || '')}">`
+        : d.file_id && /^video\//.test(d.file_mime || '') ? '<p>Vidéo : rien à imprimer, à montrer sur une tablette (page « Documents » de la station dans INES). Prévoir la tablette et le son.</p>'
         : d.file_id ? `<p class="no-print"><a href="/api/files/${d.file_id}" target="_blank" rel="noopener">Ouvrir le PDF de ${esc(st.slot)} pour l'imprimer</a></p>` : '<p class="muted">Document décrit, sans fichier joint : à préparer à part.</p>'}</div>`)).join('');
     if (!pages) pages = '<p class="panel">Aucune station n\'a de document à remettre.</p>';
   }

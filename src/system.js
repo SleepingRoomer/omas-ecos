@@ -5,6 +5,7 @@ import { expireOffers } from './waitlist.js';
 import { weeklyRecap } from './writing.js';
 import { weeklyBackup, lastBackup } from './backup.js';
 import { rgpdPurge } from './rgpd.js';
+import { sweepMedia, mediaStatus } from './media.js';
 
 // Ce que chaque migration doit avoir créé : table, ou table.colonne
 export const MIGRATIONS = [
@@ -23,6 +24,7 @@ export const MIGRATIONS = [
   ['0013_evaluateurs', ['volunteer_signups.prefs']],
   ['0014_equipe_reclamations', ['team_members', 'audit_log', 'claims']],
   ['0015_intervenants_jp', ['jp_intervenants', 'jp_days.intervenants_open']],
+  ['0016_videos', ['station_files.r2_key']],
 ];
 
 // SQLite garde le texte du CREATE TABLE à jour après un ALTER TABLE ADD COLUMN : une seule requête suffit
@@ -75,6 +77,7 @@ export async function nightly(env) {
   try { out.writing = await weeklyRecap(env); } catch (e) { out.error = `${out.error ? `${out.error} ; ` : ''}relances : ${String(e.message || e).slice(0, 200)}`; }
   try { out.backup = await weeklyBackup(env); } catch (e) { out.error = `${out.error ? `${out.error} ; ` : ''}sauvegarde : ${String(e.message || e).slice(0, 200)}`; }
   try { out.rgpd = await rgpdPurge(env); } catch (e) { out.error = `${out.error ? `${out.error} ; ` : ''}données personnelles : ${String(e.message || e).slice(0, 200)}`; }
+  try { out.media = await sweepMedia(env); } catch (e) { out.error = `${out.error ? `${out.error} ; ` : ''}vidéos : ${String(e.message || e).slice(0, 200)}`; }
   try { out.purge = await purge(db); } catch (e) { out.error = `${out.error ? `${out.error} ; ` : ''}purge : ${String(e.message || e).slice(0, 200)}`; }
   out.ms = Date.now() - new Date(started).getTime();
   await saveSetting(db, 'cron_last', out);
@@ -104,7 +107,7 @@ export function registerSystem(app, h) {
     const db = c.env.DB;
     const env = c.env;
     const count = (sql) => one(db, sql).then((r) => r?.n ?? null).catch(() => null);
-    const [hourlyLast, backup] = await Promise.all([setting(db, 'cron_hourly_last'), lastBackup(env)]);
+    const [hourlyLast, backup, media] = await Promise.all([setting(db, 'cron_hourly_last'), lastBackup(env), mediaStatus(env)]);
     const [migrations, cronLast, mailSettings, d1mig, sessions, expired, failures, mails, mailFailed, lastMail] = await Promise.all([
       checkMigrations(db),
       setting(db, 'cron_last'),
@@ -129,6 +132,7 @@ export function registerSystem(app, h) {
       cron: { last: cronLast, next: nextCron(), schedule: '0 16 * * * (UTC), soit 17 h en hiver et 18 h en été à Paris', hourly: hourlyLast },
       sessions: { total: sessions, expired, failures_24h: failures },
       backup,
+      media,
       secrets: { ADMIN_PASSWORD: !!env.ADMIN_PASSWORD, BREVO_API_KEY: !!env.BREVO_API_KEY, MAIL_FROM: !!env.MAIL_FROM, MAIL_FROM_NAME: !!env.MAIL_FROM_NAME, SITE_URL: !!env.SITE_URL },
     });
   });

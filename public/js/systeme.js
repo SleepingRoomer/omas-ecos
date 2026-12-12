@@ -47,6 +47,11 @@ export async function systemView(app) {
           <button class="small" id="backup">Sauvegarder maintenant</button>`
     : `<p class="small">Pas activée, et ce n'est pas indispensable : Cloudflare garde déjà sept jours d'historique de la base (Time Travel). Pense au bouton « Télécharger la sauvegarde » (Réglages de la session) à la fin de chaque week-end, et range le fichier dans un dossier partagé restreint.</p>`}</div>
 
+      <div class="panel"><div class="row between"><h2 style="margin:0">Vidéos des stations</h2>${S.media?.configured ? '<span class="pill ok">Activé</span>' : '<span class="pill">Pas activé</span>'}</div>
+        ${S.media?.configured ? `<p class="small">${S.media.videos ?? 0} vidéo(s), ${(S.media.bytes || 0) < 1048576 ? `${Math.round((S.media.bytes || 0) / 1024)} Ko` : `${Math.round(S.media.bytes / 1048576)} Mo`} dans le bucket R2 « omas-ecos-videos » (10 Go gratuits).</p>
+          <p class="small muted">Une vidéo retirée d'une station est effacée la nuit suivante, sauf si une autre station (reprise depuis la banque) l'utilise encore.</p>`
+    : '<p class="small">Pour joindre des vidéos aux stations : créer le bucket R2 « omas-ecos-videos » dans Cloudflare, coller la migration 0016 dans la console D1, puis redéployer.</p>'}</div>
+
       <div class="panel" id="rgpd"><h2 style="margin:0">Données personnelles</h2><p class="small muted">Chargement…</p></div>
 
       <div class="panel"><div class="row between"><h2 style="margin:0">Connexions</h2>${pill(!S.sessions.expired, 'Propre', `${S.sessions.expired} expirée(s)`)}</div>

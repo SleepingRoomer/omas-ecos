@@ -186,7 +186,32 @@ export function daysPicker(el, initial = [], onChange = () => {}, opts = {}) {
 
 // Envoi d'un fichier joint à une station. Les photos sont réduites dans le navigateur (2000 px, JPEG) :
 // une radio prise au téléphone pèse alors quelques centaines de Ko au lieu de plusieurs Mo.
-export async function uploadStationFile(stationId, file) {
+export const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
+export const MAX_VIDEO = 95 * 1024 * 1024;
+export const isVideo = (d) => /^video\//.test(d?.file_mime || d?.mime || '');
+
+// Une vidéo part telle quelle, avec la progression (onProgress reçoit un nombre de 0 à 1)
+function uploadVideo(stationId, file, onProgress) {
+  const type = VIDEO_TYPES.includes(file.type) ? file.type : /\.mov$/i.test(file.name) ? 'video/quicktime' : /\.webm$/i.test(file.name) ? 'video/webm' : 'video/mp4';
+  if (file.size > MAX_VIDEO) return Promise.reject(new Error(`Vidéo trop lourde (${Math.round(file.size / 1048576)} Mo, 95 Mo au plus). Raccourcis-la ou réduis sa qualité : 720p suffit sur une tablette.`));
+  return new Promise((ok, ko) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', `/api/stations/${stationId}/files`);
+    x.withCredentials = true;
+    x.setRequestHeader('Content-Type', type);
+    x.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+    x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+    x.onload = () => {
+      let data = {}; try { data = JSON.parse(x.responseText); } catch { /* réponse vide */ }
+      if (x.status >= 200 && x.status < 300) ok(data); else ko(new Error(data.error || `Erreur ${x.status}`));
+    };
+    x.onerror = () => ko(new Error('La connexion a coupé pendant l\'envoi de la vidéo. Réessaie, de préférence en wifi.'));
+    x.send(file);
+  });
+}
+
+export async function uploadStationFile(stationId, file, onProgress) {
+  if (file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm)$/i.test(file.name)) return uploadVideo(stationId, file, onProgress);
   let blob = file;
   let type = file.type;
   if (/^image\/(jpeg|png|webp|heic|heif)$/.test(type) || (type.startsWith('image/') && type !== 'image/svg+xml')) {
@@ -209,9 +234,10 @@ export async function uploadStationFile(stationId, file) {
   return data;
 }
 
-// Aperçu d'un document joint : vignette pour une image, lien pour un PDF
+// Aperçu d'un document joint : vignette pour une image, lecteur pour une vidéo, lien pour un PDF
 export function fileThumb(d, big = false) {
   if (!d?.file_id) return '';
+  if (isVideo(d)) return `<video class="doc-video ${big ? 'big' : ''}" src="/api/files/${d.file_id}" controls playsinline preload="metadata" aria-label="${esc(d.nom || d.file_name || 'Vidéo')}"></video>`;
   return /^image\//.test(d.file_mime || '') ? `<a href="/api/files/${d.file_id}" target="_blank" rel="noopener"><img src="/api/files/${d.file_id}" alt="${esc(d.nom || d.file_name || 'Document')}" loading="lazy" ${big ? 'class="big"' : ''}></a>`
     : `<a class="btn small" href="/api/files/${d.file_id}" target="_blank" rel="noopener">Ouvrir le PDF</a>`;
 }

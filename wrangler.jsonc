@@ -11,9 +11,11 @@
   },
   "keep_vars": true,
   "triggers": { "crons": ["0 16 * * *", "30 * * * *"] },
-  // Sauvegarde hebdomadaire (src/backup.js) : créer d'abord le bucket R2 « omas-ecos-sauvegardes » dans Cloudflare
-  // (Storage & databases, R2), puis enlever les deux barres devant la ligne ci-dessous. Sans bucket, le déploiement échouerait.
-  // "r2_buckets": [{ "binding": "BACKUP", "bucket_name": "omas-ecos-sauvegardes" }],
+  // Buckets R2 (Storage & databases, R2 dans Cloudflare). Chaque bucket doit exister AVANT le déploiement, sinon il échoue.
+  // - MEDIA : vidéos des stations (src/media.js), bucket « omas-ecos-videos », créé en juridiction UE (données gardées dans l'Union).
+  // - BACKUP : sauvegarde hebdomadaire (src/backup.js), bucket « omas-ecos-sauvegardes ». Pour l'activer, créer le bucket
+  //   puis ajouter { "binding": "BACKUP", "bucket_name": "omas-ecos-sauvegardes" } à la liste ci-dessous.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "omas-ecos-videos", "jurisdiction": "eu" }],
   "d1_databases": [
     {
       "binding": "DB",

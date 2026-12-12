@@ -1,4 +1,4 @@
-import { api, esc, nl, toast, setTitle, frDate, plate, atelierPlate, rail, FLOW_ORDER, FLOW_SHORT, dom, disc, uploadStationFile, fileThumb } from './ui.js';
+import { api, esc, nl, toast, setTitle, frDate, plate, atelierPlate, rail, FLOW_ORDER, FLOW_SHORT, dom, disc, uploadStationFile, fileThumb, isVideo } from './ui.js';
 import { state } from './app.js';
 import { TYPES, TYPES_SHORT, TYPE_LINE, STATUSES, COM_ATTENDUS, GLOBAL_LEVELS, COM_LEVELS, DISCIPLINES, uid } from './shared.js';
 import { SDD, sddLabel } from './sdd.js';
@@ -166,8 +166,8 @@ export async function stationEditor(app, id) {
         <input type="text" data-path="documents.${i}.description" value="${esc(d.description)}" placeholder="Quand et comment il est remis" ${dis} aria-label="Description">
         <input type="text" data-path="documents.${i}.lien" value="${esc(d.lien)}" placeholder="Lien (facultatif)" ${dis} aria-label="Lien"></div>
         <div class="doc-file">${d.file_id ? `${fileThumb(d)}<span class="small muted">${esc(d.file_name || '')}</span>${ro ? '' : `<button type="button" class="small quiet" data-unfile="${i}">Retirer le fichier</button>`}`
-          : ro ? '' : `<label class="btn small" style="cursor:pointer">Joindre une image ou un PDF<input type="file" accept="image/*,application/pdf" data-upload="${i}" hidden></label>
-            <span class="small muted">Photo d'ECG, radio, compte rendu… Imprimé en grand avec le dossier.</span>`}</div>
+          : ro ? '' : `<label class="btn small" style="cursor:pointer">Joindre une image, un PDF ou une vidéo<input type="file" accept="image/*,application/pdf,video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm" data-upload="${i}" hidden></label>
+            <span class="small muted">Photo d'ECG, radio, compte rendu : imprimé en grand avec le dossier. Vidéo (MP4, MOV ou WebM, 95 Mo au plus) : montrée sur une tablette dans la salle.</span>`}</div>
         ${ro ? '' : `<button type="button" class="small quiet" data-del="documents" data-i="${i}" style="margin-top:6px">Retirer</button>`}</div>`).join('')}
       ${ro ? '' : '<button type="button" class="small" data-add="documents" data-kind="doc">Ajouter un document</button>'}
     </section>
@@ -328,7 +328,7 @@ export async function stationEditor(app, id) {
         const i = Number(inp.dataset.upload);
         setState('Envoi du fichier…', true);
         try {
-          const f = await uploadStationFile(st.id, inp.files[0]);
+          const f = await uploadStationFile(st.id, inp.files[0], (p) => setState(`Envoi de la vidéo : ${Math.round(p * 100)} %`, true));
           Object.assign(content.documents[i], { file_id: f.id, file_mime: f.mime, file_name: f.name });
           if (!content.documents[i].nom) content.documents[i].nom = f.name.replace(/\.[a-z0-9]+$/i, '');
           await save(); draw();
@@ -435,6 +435,7 @@ export async function preview(app, id, kind) {
       <div class="print-head"><span>Station ${esc(st.slot)}</span><span>${esc(d.remis_par || '')}</span></div>
       <h2>${esc(d.nom || '')}</h2>${d.description ? `<p class="no-print small muted">${esc(d.description)}</p>` : ''}
       ${d.file_id && /^image\//.test(d.file_mime || '') ? `<img src="/api/files/${d.file_id}" alt="${esc(d.nom || '')}">`
+        : d.file_id && isVideo(d) ? `<div class="no-print">${fileThumb(d, true)}</div><p class="print-only">Vidéo : à montrer sur une tablette (page « Documents » de la station dans INES).</p>`
         : d.file_id ? `<p class="no-print">${fileThumb(d)} <span class="small muted">Les PDF s'impriment depuis leur propre fenêtre.</span></p>`
         : d.lien ? `<p class="no-print"><a href="${esc(d.lien)}" target="_blank" rel="noopener noreferrer">Ouvrir le lien</a></p>` : '<p class="muted">Pas de fichier joint.</p>'}
     </div>`).join('') : '<p class="panel">Pas de document pour cette station.</p>'}`;
@@ -460,7 +461,7 @@ export async function preview(app, id, kind) {
         ${s.reactions.filter((r) => r.q || r.r).map((r) => `<tr><td>${esc(r.q)}</td><td>${esc(r.r)}</td></tr>`).join('')}</tbody></table>` : ''}
       <p><strong>Attitude :</strong> ${nl(s.attitude)}</p>
       ${li(s.neutres) ? `<p><strong>Réponses neutres :</strong></p><ul>${li(s.neutres)}</ul>` : ''}` : ''}
-    ${c.documents.length ? `<h2>Documents</h2><ul>${c.documents.map((d) => `<li><strong>${esc(d.nom)}</strong>, ${esc(d.remis_par.toLowerCase())}${d.description ? ` : ${esc(d.description)}` : ''}${d.lien ? ` (<a href="${esc(d.lien)}">lien</a>)` : ''}${d.file_id ? ` (<a href="#/apercu/${st.id}/documents">fichier joint, voir les documents à imprimer</a>)` : ''}</li>`).join('')}</ul>` : ''}
+    ${c.documents.length ? `<h2>Documents</h2><ul>${c.documents.map((d) => `<li><strong>${esc(d.nom)}</strong>, ${esc(d.remis_par.toLowerCase())}${d.description ? ` : ${esc(d.description)}` : ''}${d.lien ? ` (<a href="${esc(d.lien)}">lien</a>)` : ''}${d.file_id ? ` (<a href="#/apercu/${st.id}/documents">${isVideo(d) ? 'vidéo jointe, à montrer sur tablette' : 'fichier joint, voir les documents à imprimer'}</a>)` : ''}</li>`).join('')}</ul>` : ''}
     ${c.materiel.liste.length ? `<h2>Matériel</h2><table class="paper-grid" style="width:100%"><thead><tr><th>Article</th><th>Installé</th><th>Par candidat</th></tr></thead><tbody>
       ${c.materiel.liste.map((m) => `<tr><td>${esc(m.article)}</td><td>${esc(m.installe)}</td><td>${esc(m.par_candidat)}</td></tr>`).join('')}</tbody></table>` : ''}
     ${c.materiel.disposition ? `<p><strong>Disposition :</strong> ${nl(c.materiel.disposition)}</p>` : ''}
