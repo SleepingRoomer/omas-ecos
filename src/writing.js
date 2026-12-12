@@ -3,9 +3,12 @@
 import { normalizePlanning } from '../public/js/planning-shared.js';
 import { STATUSES, STEP_OWNER, DEADLINE_STEPS, ownerId, stepDeadline } from '../public/js/shared.js';
 import { layout, sendMails, siteUrl, getSettings, longDate } from './mail.js';
+import { leadIds } from './redaction.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
+// « de la rédiger », mais « d'intégrer les retours »
+const de = (t) => (/^[aeiouyéèêh]/i.test(t) ? `d'${t}` : `de ${t}`);
 const redactionLink = (url, code) => `${url}/#/?role=redaction&code=${encodeURIComponent(code)}`;
 const WHAT = {
   redaction: 'la rédiger', relecture_pair: 'la relire (relecture par un pair)', relecture_expert: 'la relire (relecture experte)',
@@ -27,7 +30,14 @@ export async function notifyStep(env, db, stationId, url) {
   if (!S.auto_writing) return;
   const st = await db.prepare(`SELECT s.*, e.name AS exam_name, e.planning, e.starts_on, e.ends_on,
     (SELECT MAX(r.created_at) FROM reviews r WHERE r.station_id = s.id AND r.action != 'comment') AS step_at FROM stations s JOIN exams e ON e.id = s.exam_id WHERE s.id = ?`).bind(stationId).first();
-  if (!st || !WHAT[st.status]) return;
+  if (!st) return;
+  // le dernier passage du circuit, avec son commentaire (motif d'une demande de corrections ou d'un refus)
+  const last = await db.prepare("SELECT author_name, action, comment FROM reviews WHERE station_id = ? AND action != 'comment' ORDER BY id DESC LIMIT 1").bind(st.id).first().catch(() => null);
+  const where = isReserve(st) ? 'de la <b>réserve de stations</b>' : `des <b>${esc(st.exam_name)}</b>`;
+  const name = `${esc(st.slot)}${st.title ? `, ${esc(st.title)}` : ''}`;
+  if (st.status === 'validation') return notifyValidation(env, db, st, url, { where, name });
+  if (st.status === 'validee' || st.status === 'refusee') return notifyOutcome(env, db, st, url, { where, name, last });
+  if (!WHAT[st.status]) return;
   const pid = ownerId(st);
   if (!pid) return;
   const p = await db.prepare('SELECT * FROM people WHERE id = ? AND active = 1').bind(pid).first();
@@ -42,10 +52,67 @@ export async function notifyStep(env, db, stationId, url) {
     subject: `${st.slot}${st.title ? ` « ${st.title} »` : ''} : à toi de jouer`,
     html: layout({
       title: `Bonjour ${first}, une station t'attend`,
-      intro: `La station <b>${esc(st.slot)}${st.title ? `, ${esc(st.title)}` : ''}</b> ${isReserve(st) ? 'de la <b>réserve de stations</b>' : `des <b>${esc(st.exam_name)}</b>`} vient d'arriver chez toi : il s'agit de ${WHAT[st.status]}.`,
+      intro: `La station <b>${name}</b> ${where} vient d'arriver chez toi : il s'agit ${de(WHAT[st.status])}.`,
       rows: [['Étape', esc(STATUSES[st.status])], ...(dl ? [['À rendre avant le', esc(longDate(dl.date))]] : []), ['Ton code', `<span style="letter-spacing:2px">${esc(p.code)}</span>`]],
       button: { url: redactionLink(url, p.code), label: 'Ouvrir la station' },
-      after: 'Une question sur la station ? Laisse un commentaire dans l\'éditeur, le rédacteur et les relecteurs le verront.',
+      after: `${last?.action === 'revise' && last.comment ? `<p style="margin:0 0 12px"><b>Ce qui est à revoir</b>, d'après ${esc(last.author_name)} :</p><blockquote style="margin:0 0 14px;padding:10px 14px;background:#f5f6fa;border-left:3px solid #00a09a;border-radius:6px">${esc(last.comment).replace(/\n/g, '<br>')}</blockquote>` : ''}Une question sur la station ? Laisse un commentaire dans l'éditeur, le rédacteur et les relecteurs le verront.`,
+    }),
+  }]);
+}
+
+// La station attend la validation finale : les organisateurs (comptes nominatifs avec une adresse) et les responsables
+// de rédaction sont prévenus ; s'il n'y a personne, l'adresse de réponse des e-mails.
+async function notifyValidation(env, db, st, url, { where, name }) {
+  const S = await getSettings(db);
+  const team = (await db.prepare('SELECT name, email FROM team_members WHERE active = 1 AND email IS NOT NULL AND email != \'\'').all().catch(() => ({ results: [] }))).results
+    .map((m) => ({ ...m, link: `${url}/#/station/${st.id}` }));
+  const leads = await leadIds(db);
+  const leadRows = leads.length ? (await db.prepare(`SELECT name, email, code FROM people WHERE active = 1 AND id IN (${leads.map(() => '?').join(',')})`).bind(...leads).all()).results
+    .filter((p) => p.email).map((p) => ({ ...p, link: redactionLink(url, p.code) })) : [];
+  let to = [...team, ...leadRows];
+  if (!to.length && S.reply_to) to = [{ name: '', email: S.reply_to, link: `${url}/#/station/${st.id}` }];
+  const seen = new Set();
+  to = to.filter((p) => { const k = p.email.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  if (!to.length) return;
+  const recent = await db.prepare("SELECT to_email FROM mail_log WHERE kind = 'redaction' AND ref = ? AND status = 'sent' AND created_at > datetime('now', '-2 days')").bind(`${st.id}|validation`).all().catch(() => ({ results: [] }));
+  const already = new Set(recent.results.map((r) => String(r.to_email).toLowerCase()));
+  const dl = stepDeadline(st, deadlinesOf(st));
+  const author = st.author_id ? await db.prepare('SELECT name FROM people WHERE id = ?').bind(st.author_id).first().catch(() => null) : null;
+  await sendMails(env, db, to.filter((p) => !already.has(p.email.toLowerCase())).map((p) => ({
+    kind: 'redaction', exam_id: st.exam_id, ref: `${st.id}|validation`, to: p.email, name: p.name,
+    subject: `${st.slot}${st.title ? ` « ${st.title} »` : ''} : prête pour la validation finale`,
+    html: layout({
+      title: 'Une station attend la validation finale',
+      intro: `La station <b>${name}</b> ${where} a passé les relectures et les corrections. Il reste à la valider, à demander des corrections ou à la refuser.`,
+      rows: [...(author ? [['Rédigée par', esc(author.name)]] : []), ...(dl ? [['À valider avant le', esc(longDate(dl.date))]] : [])],
+      button: { url: p.link, label: 'Ouvrir la station' },
+      after: 'La validation vérifie la check-list : une station avec un point bloquant ne peut pas être validée.',
+    }),
+  })));
+}
+
+// Issue du circuit : le rédacteur apprend que sa station est validée, ou refusée avec le motif
+async function notifyOutcome(env, db, st, url, { where, name, last }) {
+  if (!st.author_id) return;
+  const p = await db.prepare('SELECT * FROM people WHERE id = ? AND active = 1').bind(st.author_id).first();
+  if (!p?.email) return;
+  const ref = `${st.id}|${st.status}|${p.id}`;
+  const sent = await db.prepare("SELECT 1 AS x FROM mail_log WHERE kind = 'redaction' AND ref = ? AND status = 'sent' AND created_at > datetime('now', '-2 days')").bind(ref).first().catch(() => null);
+  if (sent) return;
+  const first = p.name.replace(/^(dr|pr)\.?\s+/i, '').split(' ')[0];
+  const ok = st.status === 'validee';
+  const why = !ok && last?.action === 'refuse' && last.comment
+    ? `<p style="margin:0 0 12px"><b>Le motif</b>, d'après ${esc(last.author_name)} :</p><blockquote style="margin:0 0 14px;padding:10px 14px;background:#f5f6fa;border-left:3px solid #b03a2e;border-radius:6px">${esc(last.comment).replace(/\n/g, '<br>')}</blockquote>` : '';
+  await sendMails(env, db, [{
+    kind: 'redaction', exam_id: st.exam_id, ref, to: p.email, name: p.name,
+    subject: `${st.slot}${st.title ? ` « ${st.title} »` : ''} : ${ok ? 'station validée' : 'station refusée'}`,
+    html: layout({
+      title: ok ? `Bravo ${first}, ta station est validée` : `${first}, ta station n'a pas été retenue`,
+      intro: ok
+        ? `La station <b>${name}</b> ${where} a terminé le circuit de rédaction : elle est validée${isReserve(st) ? ' et rejoint la banque, prête à être reprise dans une session' : ' et sera jouée telle quelle'}. Merci pour ton travail.`
+        : `La station <b>${name}</b> ${where} a été refusée à la validation finale. Elle ne sera pas jouée dans cette version.`,
+      button: { url: redactionLink(url, p.code), label: 'Voir mes stations' },
+      after: `${why}${ok ? '' : 'Pour en parler, réponds simplement à cet e-mail.'}`,
     }),
   }]);
 }
