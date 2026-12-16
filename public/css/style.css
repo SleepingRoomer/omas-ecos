@@ -1101,3 +1101,25 @@ details.guide > .fold > :first-child { margin-top: 0; }
 .tabs .tab-group.now .tab-label::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--b); margin-right: 5px; vertical-align: 1px; }
 .tabs.grouped a { padding: 10px 8px; font-size: .93rem; }
 .tabs.grouped .tab-group:last-child { margin-left: auto; }
+
+/* Tableau de bord d'une session : une ligne par chantier */
+.db-head { align-items: center; }
+.db-rows .ov-step { align-items: center; }
+.db-rows .ov-step.urgent { background: #fdf4f3; }
+.db-fig { flex: none; width: 150px; display: grid; gap: 4px; }
+.db-fig b { font: 800 1.5rem/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.db-fig b small { font-size: .9rem; font-weight: 500; color: var(--ink-2); }
+.db-fig span { font-size: .8rem; color: var(--ink-2); }
+.db-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; font-size: .9rem; }
+.db-list li { padding-left: 14px; position: relative; }
+.db-list li::before { content: ""; position: absolute; left: 0; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: #d9a441; }
+.db-list li.urgent::before { background: var(--ko); }
+.db-list li.urgent { font-weight: 600; }
+.db-list a { color: inherit; text-decoration: none; }
+.db-list a:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+  .db-fig { width: auto; flex: 1 1 100%; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 8px; }
+  .db-fig .db-bar { grid-column: 1 / -1; }
+  .db-rows .ov-what { flex-basis: 100%; }
+  .db-rows .ov-step > .btn { margin-left: 0; }
+}

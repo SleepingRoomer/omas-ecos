@@ -12,6 +12,27 @@ const shortDay = (d) => `${DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${Numbe
 const HALF = { am: 'matin', pm: 'après-midi' };
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
+// Équipe : une ligne par manque, toutes demi-journées confondues, au lieu de quatre lignes par demi-journée.
+// `halves` : les demi-journées qui restent à venir (label, need, got, missing, need_reserve, reserve, accueil, chrono).
+export function staffTodos(halves, until) {
+  const out = [];
+  const level = until !== null && until <= 7 ? 'urgent' : 'todo';
+  const where = (list) => (list.length === halves.length && halves.length > 1 ? 'sur toutes les demi-journées' : list.map((b) => b.label).join(', '));
+  const open = halves.filter((b) => b.missing.length);
+  if (open.length) {
+    const n = open.reduce((a, b) => a + (b.need - b.got), 0);
+    out.push({ level, text: open.length === 1 ? `${open[0].label} : ${plural(n, 'poste', 'postes')} à pourvoir (${open[0].missing.slice(0, 5).join(', ')}${open[0].missing.length > 5 ? '…' : ''}).`
+      : `${plural(n, 'poste', 'postes')} à pourvoir dans les salles, ${where(open)}.` });
+  }
+  const noReserve = halves.filter((b) => b.need_reserve && !b.reserve);
+  if (noReserve.length) out.push({ level, text: `Pas de PS ou PSS de réserve : ${where(noReserve)}.` });
+  const noDesk = halves.filter((b) => !b.accueil);
+  if (noDesk.length) out.push({ level: 'todo', text: `Personne à l'accueil : ${where(noDesk)}.` });
+  const noClock = halves.filter((b) => !b.chrono);
+  if (noClock.length) out.push({ level: 'todo', text: `Personne au chrono : ${where(noClock)}.` });
+  return out;
+}
+
 export function registerDashboard(app, h) {
   const { need, httpError, all, one, parse } = h;
 
@@ -88,7 +109,9 @@ export function registerDashboard(app, h) {
 
     // ---------- ce qu'il reste à faire, du plus urgent au moins urgent ----------
     const todo = [];
-    const add = (level, text, tab) => todo.push({ level, text, tab });
+    // group : le chantier du tableau de bord où la ligne s'affiche (stations, candidats, equipe, materiel, apres, general)
+    const GROUP = { stations: 'stations', planning: 'candidats', candidats: 'candidats', benevoles: 'equipe', accueil: 'equipe', materiel: 'materiel', resultats: 'apres', systeme: 'general' };
+    const add = (level, text, tab, group) => todo.push({ level, text, tab, group: group || GROUP[tab] || 'general' });
     const soon = until !== null && until <= 3;
     if (!mailReady(c.env)) add('urgent', 'Les e-mails ne partent pas : clé Brevo à configurer.', 'systeme');
     if (phase === 'avant' || phase === 'sans-date') {
@@ -97,24 +120,19 @@ export function registerDashboard(app, h) {
       if (C.sans_creneau) add('todo', `${plural(C.sans_creneau, 'inscrit n\'a', 'inscrits n\'ont')} pas de créneau.`, 'planning');
       if (!P.publish && C.places_occupees) add('todo', 'Les créneaux ne sont pas encore publiés aux étudiants.', 'planning');
       if (C.a_numeroter) add(soon ? 'urgent' : 'todo', `${plural(C.a_numeroter, 'candidat', 'candidats')} à numéroter (étiquettes et grilles).`, 'candidats');
-      if (C.convocations_a_envoyer && until !== null && until <= 21) add(until <= 7 ? 'urgent' : 'todo', `${plural(C.convocations_a_envoyer, 'convocation', 'convocations')} à envoyer.`, 'reglages');
+      if (C.convocations_a_envoyer && until !== null && until <= 21) add(until <= 7 ? 'urgent' : 'todo', `${plural(C.convocations_a_envoyer, 'convocation', 'convocations')} à envoyer.`, 'reglages', 'candidats');
       if (C.places_libres && C.attente) add('todo', `${plural(C.places_libres, 'place libre', 'places libres')} et ${C.attente} en liste d'attente.`, 'candidats');
     }
     if (phase !== 'apres') {
       const nowMin = toMin(new Date().toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }));
       const passed = (x) => x.day < today || (x.day === today && x.half === 'am' && nowMin >= 13 * 60) || (x.day === today && nowMin >= 19 * 60);
-      for (const b of B.filter((x) => !passed(x))) {
-        if (b.missing.length) add(until !== null && until <= 7 ? 'urgent' : 'todo', `${b.label} : ${plural(b.need - b.got, 'poste', 'postes')} à pourvoir (${b.missing.slice(0, 5).join(', ')}${b.missing.length > 5 ? '…' : ''}).`, 'benevoles');
-        if (b.need_reserve && !b.reserve) add(until !== null && until <= 7 ? 'urgent' : 'todo', `${b.label} : pas de PS ou PSS de réserve.`, 'benevoles');
-        if (!b.accueil) add('todo', `${b.label} : personne à l'accueil.`, 'benevoles');
-        if (!b.chrono) add('todo', `${b.label} : personne au chrono.`, 'benevoles');
-      }
+      for (const t of staffTodos(B.filter((x) => !passed(x)), until)) add(t.level, t.text, 'benevoles');
       if (!P.accueil_code && until !== null && until <= 7) add(soon ? 'urgent' : 'todo', 'Code d\'accueil à créer et à donner à l\'étudiant de l\'accueil.', 'accueil');
       if (until !== null && until <= 5 && M.impressions < M.impressions_total) add(soon ? 'urgent' : 'todo', `Impressions : ${M.impressions} sur ${M.impressions_total} cochées.`, 'materiel');
       if ((until === 1 || phase === 'pendant') && M.salles_pretes < M.salles) add('urgent', `Salles prêtes : ${M.salles_pretes} sur ${M.salles}.`, 'materiel');
     }
     if (claims.n) add('urgent', `${plural(claims.n, 'réclamation', 'réclamations')} en attente de réponse.`, 'resultats');
-    if (phase === 'apres' && !exam.anonymized_at && daysBetween(last, today) > (P.claims_days || 0)) add('todo', 'Session terminée : penser à télécharger la sauvegarde puis à anonymiser.', 'reglages');
+    if (phase === 'apres' && !exam.anonymized_at && daysBetween(last, today) > (P.claims_days || 0)) add('todo', 'Session terminée : penser à télécharger la sauvegarde puis à anonymiser.', 'reglages', 'apres');
     const rank = { urgent: 0, todo: 1 };
     todo.sort((a, b) => rank[a.level] - rank[b.level]);
 
