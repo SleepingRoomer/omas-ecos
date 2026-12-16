@@ -969,6 +969,19 @@ details.guide[open] > summary::after { content: "−"; }
 .cd-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .cd-room { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
 
+/* Menu « Plus » de la barre des organisateurs */
+#nav .nav-more { position: relative; height: 100%; }
+#nav .nav-more > summary { height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--ink-2); cursor: pointer; list-style: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; user-select: none; }
+#nav .nav-more > summary::-webkit-details-marker { display: none; }
+#nav .nav-more > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+#nav .nav-more > summary:hover, #nav .nav-more[open] > summary { color: var(--ink); }
+#nav .nav-more > summary.active { color: var(--ink); border-bottom-color: var(--a); font-weight: 700; }
+#nav .nav-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 230px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 12px 32px rgba(20, 22, 60, .16); display: grid; }
+#nav .nav-menu a { height: auto; padding: 10px 12px; border-bottom: none; margin: 0; border-radius: 8px; }
+#nav .nav-menu a:hover { background: var(--paper-2); }
+#nav .nav-menu a.active { background: var(--a-soft); color: var(--a); }
+#nav a.nav-flat { display: none; }
+
 /* ---------- téléphone : une barre sur une ligne, moins de cadres dans les cadres, rien qui déborde ---------- */
 .l-short { display: none; }
 /* barre des organisateurs sur un écran moyen : libellés courts, pour rester sur une ligne */
@@ -981,6 +994,8 @@ details.guide[open] > summary::after { content: "−"; }
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
   #nav::-webkit-scrollbar { display: none; }
   #nav > :first-child { margin-left: auto; }
+  #nav .nav-more { display: none; }
+  #nav a.nav-flat { display: flex; }
   #nav a, #nav button { flex: none; white-space: nowrap; }
   #nav a { padding: 0 10px; }
   #nav button { padding: 6px 4px 6px 10px; }
@@ -1072,3 +1087,7 @@ button.quiet.danger { color: var(--ko); }
   .ov-what { flex: 1 1 calc(100% - 48px); }
   .ov-step > .btn { margin-left: 48px; }
 }
+
+/* Sections repliées d'un onglet : ce qu'on fait rarement reste à un clic */
+details.guide > .fold { padding: 0 20px 18px; }
+details.guide > .fold > :first-child { margin-top: 0; }

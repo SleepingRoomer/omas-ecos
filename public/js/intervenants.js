@@ -164,14 +164,17 @@ export async function intervenantsTab(box, jp) {
 
   // en haut, dessiné une seule fois : ouverture des inscriptions, lien court à partager, lien complet
   const outer = box;
-  outer.innerHTML = `<div class="panel"><div class="row between"><div><strong>Lien de recrutement des intervenants</strong>
-      <div class="small muted">À la place du Google Form : chacun indique ses demi-journées et les gestes qu'il aimerait montrer, et reçoit une confirmation par e-mail.</div></div>
+  // replié dès qu'il y a des inscrits : on vient alors surtout pour placer les intervenants
+  outer.innerHTML = `<details class="guide" ${people.length ? '' : 'open'}><summary><span><strong>Lien de recrutement des intervenants</strong>
+      <span class="small muted" id="iv-state">${jp.intervenants_open ? 'Inscriptions ouvertes' : 'Inscriptions fermées'} : le lien à partager et l'ouverture des inscriptions</span></span></summary>
+      <div class="fold"><div class="row between"><div class="small muted">À la place du Google Form : chacun indique ses demi-journées et les gestes qu'il aimerait montrer, et reçoit une confirmation par e-mail.</div>
       <label class="check" style="margin:0"><input type="checkbox" id="iv-open" ${jp.intervenants_open ? 'checked' : ''}><span>Inscriptions ouvertes</span></label></div>
       <div id="iv-short" style="margin-top:10px"></div>
-      <div class="row small" style="margin-top:8px"><span class="muted">Lien complet :</span><a href="${esc(link)}" target="_blank">${esc(link.replace(/^https?:\/\//, ''))}</a><button class="small quiet" id="iv-copy">Copier</button></div></div>
+      <div class="row small" style="margin-top:8px"><span class="muted">Lien complet :</span><a href="${esc(link)}" target="_blank">${esc(link.replace(/^https?:\/\//, ''))}</a><button class="small quiet" id="iv-copy">Copier</button></div></div></details>
     <div id="iv-body"></div>`;
   outer.querySelector('#iv-open').addEventListener('change', async (e) => {
-    try { await api(`/jp/${jp.id}`, { method: 'PATCH', body: { intervenants_open: e.target.checked ? 1 : 0 } }); jp.intervenants_open = e.target.checked ? 1 : 0; toast(e.target.checked ? 'Inscriptions des intervenants ouvertes' : 'Inscriptions des intervenants fermées'); }
+    try { await api(`/jp/${jp.id}`, { method: 'PATCH', body: { intervenants_open: e.target.checked ? 1 : 0 } }); jp.intervenants_open = e.target.checked ? 1 : 0; toast(e.target.checked ? 'Inscriptions des intervenants ouvertes' : 'Inscriptions des intervenants fermées');
+      outer.querySelector('#iv-state').textContent = `${e.target.checked ? 'Inscriptions ouvertes' : 'Inscriptions fermées'} : le lien à partager et l'ouverture des inscriptions`; }
     catch (err) { toast(err.message, 'error'); e.target.checked = !e.target.checked; }
   });
   outer.querySelector('#iv-copy').addEventListener('click', async () => { await navigator.clipboard?.writeText(link).catch(() => {}); toast('Lien complet copié'); });
