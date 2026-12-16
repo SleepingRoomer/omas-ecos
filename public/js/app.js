@@ -13,7 +13,7 @@ const HOME = { accueil: '#/accueil', admin: '#/admin', auteur: '#/redaction', ev
 function renderNav() {
   const k = state.me?.kind;
   const links = {
-    admin: [['#/admin', 'Sessions'], ['#/admin/personnes', 'Rédacteurs et relecteurs', 'Rédaction'], ['#/admin/communication', 'Communication'], ['#/admin/benevoles', 'Bénévoles'], ['#/admin/equipe', 'Organisateurs'], ['#/admin/systeme', 'État du système', 'Système']],
+    admin: [['#/admin', 'Sessions']],
     auteur: state.me?.lead ? [['#/redaction', 'Mes stations', 'Mes stations'], ['#/redaction/stations', 'Toutes les stations', 'Toutes'], ['#/redaction/reserve', 'Réserve'], ['#/redaction/suivi', 'Suivi'], ['#/redaction/personnes', 'Rédacteurs']]
       : [['#/redaction', 'Mes stations et ateliers']],
     evaluateur: [['#/eval', 'Ma salle']],
@@ -22,12 +22,20 @@ function renderNav() {
     benevole: [['#/benevole', 'Mon espace']],
     accueil: [['#/accueil', 'Émargement'], ['#/brief', 'Brief'], ['#/conduite', 'Chrono'], ['#/etiquettes', 'Étiquettes']],
   }[k] || [];
+  // organisateurs : les pages qu'on ouvre rarement sont rangées dans un menu « Plus » (à plat sur téléphone, où la barre défile)
+  const more = k === 'admin' ? [['#/admin/personnes', 'Rédacteurs et relecteurs', 'Rédaction'], ['#/admin/communication', 'Communication'], ['#/admin/benevoles', 'Bénévoles'],
+    ['#/admin/equipe', 'Organisateurs'], ['#/admin/systeme', 'État du système', 'Système']] : [];
   const here = location.hash || '#/';
   // sur téléphone, un libellé court quand il y en a un, et toute la barre sur une ligne qui défile
   const label = (l, short) => short ? `<span class="l-long">${esc(l)}</span><span class="l-short">${esc(short)}</span>` : esc(l);
-  nav.innerHTML = links.map(([h, l, short]) => `<a href="${h}" class="${here === h ? 'active' : ''}">${label(l, short)}</a>`).join('')
+  // une session ou une journée ouverte fait partie de « Sessions »
+  const isHere = (h) => here === h || (h === '#/admin' && /^#\/admin\/(session|jp)\//.test(here));
+  nav.innerHTML = links.map(([h, l, short]) => `<a href="${h}" class="${isHere(h) ? 'active' : ''}">${label(l, short)}</a>`).join('')
+    + (more.length ? `<details class="nav-more"><summary class="${more.some(([h]) => here === h) ? 'active' : ''}">Plus</summary>
+        <div class="nav-menu">${more.map(([h, l]) => `<a href="${h}" class="${here === h ? 'active' : ''}">${esc(l)}</a>`).join('')}</div></details>`
+      + more.map(([h, l, short]) => `<a href="${h}" class="nav-flat ${here === h ? 'active' : ''}">${esc(short || l)}</a>`).join('') : '')
     + (k ? `<span class="who">${esc(state.me.name || '')}</span><button id="logout" aria-label="Se déconnecter">${label('Se déconnecter', 'Déconnexion')}</button>` : '');
-  nav.querySelector('a.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  [...nav.querySelectorAll(':scope > a.active')].find((x) => x.offsetParent)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   document.getElementById('logout')?.addEventListener('click', async () => {
     await api('/logout', { method: 'POST' });
     state.me = { kind: null };
@@ -132,7 +140,7 @@ const routes = [
   [/^#\/confidentialite$/, [null, 'admin', 'etudiant', 'evaluateur', 'auteur', 'participant', 'benevole'], async () => (await import('./confidentialite.js')).privacyView(app)],
   [/^#\/admin\/session\/(\d+)\/candidat\/(\d+)$/, 'admin', async (m) => (await import('./student.js')).adminReport(app, m[2], m[1])],
   [/^#\/admin\/session\/(\d+)(?:\/([\w-]+))?$/, 'admin', async (m) => (await import('./admin.js')).examView(app, m[1], m[2] || 'bord')],
-  [/^#\/admin\/jp\/(\d+)(?:\/(\w+))?$/, 'admin', async (m) => (await import('./jp.js')).jpView(app, m[1], m[2] || 'ateliers')],
+  [/^#\/admin\/jp\/(\d+)(?:\/(\w+))?$/, 'admin', async (m) => (await import('./jp.js')).jpView(app, m[1], m[2] || 'apercu')],
   [/^#\/atelier\/(\d+)$/, ['admin', 'auteur'], async (m) => (await import('./jp.js')).atelierEditor(app, m[1])],
   [/^#\/journee$/, 'participant', async () => (await import('./jp.js')).participantView(app)],
   [/^#\/admin\/personnes$/, 'admin', async () => (await import('./admin.js')).peopleView(app)],
@@ -253,6 +261,10 @@ bcBox?.addEventListener('click', (e) => {
 });
 setInterval(pollBroadcast, 30000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollBroadcast(); pollLive(); } });
+
+// menu « Plus » : se referme au clic ailleurs et avec Échap
+document.addEventListener('click', (e) => { const d = nav.querySelector('details.nav-more[open]'); if (d && !e.target.closest('details.nav-more > summary')) d.open = false; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const d = nav.querySelector('details.nav-more[open]'); if (d) { d.open = false; d.querySelector('summary').focus(); } } });
 
 window.addEventListener('hashchange', route);
 route();

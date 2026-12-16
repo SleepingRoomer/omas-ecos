@@ -1,6 +1,6 @@
 import { api, esc, nl, toast, fmt, frDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
-import { JP_STATUSES, ATELIER_EMOJIS, atelierNo } from './jp-shared.js';
+import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, jpSteps, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
 
 const link = (code) => `${location.origin}/#/?role=etudiant&code=${code}`;
@@ -11,19 +11,13 @@ const minutesLabel = (n, m, t) => { const tot = n * m + Math.max(0, n - 1) * t; 
 const JP_FLOW = ['redaction', 'relecture', 'validee'];
 const jpRail = (st) => `<span class="rail mini" aria-hidden="true">${JP_FLOW.map((k, i) => `<i class="${st === 'validee' || i < JP_FLOW.indexOf(st) ? 'done' : k === st ? 'now' : ''}"></i>`).join('')}</span>`;
 
-// ---------- section de la page Sessions ----------
+// ---------- page Sessions : création et actions d'une journée procédure ----------
 
-export async function jpSection(box) {
-  const list = await api('/jp');
-  box.innerHTML = `
-    <h1 style="margin-top:44px">Journées procédure</h1>
-    <p class="lede">Des ateliers de gestes en petits groupes, avec une rotation calculée pour chaque créneau.</p>
-    ${list.length ? `<div class="table-wrap" style="margin-top:20px"><table>
-      <thead><tr><th>Journée</th><th>Dates</th><th class="num">Ateliers</th><th class="num">Inscrits</th><th></th></tr></thead>
-      <tbody>${list.map((j) => `<tr class="clickable" data-jp="${j.id}"><td><strong>${esc(j.name)}</strong></td><td>${dates(j)}</td>
-        <td class="num">${j.n_ateliers}</td><td class="num">${j.n_participants}</td>
-        <td><div class="row" style="flex-wrap:nowrap;gap:4px"><button class="small" data-edit>Modifier</button><button class="small danger" data-del>Supprimer</button></div></td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="panel"><h2>Créer une journée procédure</h2>
+export { jpDays };
+
+export function jpCreatePanel(box) {
+  box.innerHTML = `<div class="panel"><h2>Nouvelle journée procédure</h2>
+      <p class="small muted">Des ateliers de gestes en petits groupes, avec une rotation calculée pour chaque créneau.</p>
       <form id="newjp"><div class="grid cols-2">
         <div><label for="jn">Nom</label><input id="jn" name="name" required placeholder="Journée procédure 1, décembre 2026"></div>
         <div><label>Jours</label><div id="jpdays"></div></div></div>
@@ -31,40 +25,39 @@ export async function jpSection(box) {
           <span>Préremplir les 7 ateliers de la JP1 (suture, palpation mammaire, toucher rectal, otoscopie, gants stériles et injection IM, palpation testiculaire, arrêt cardio-respiratoire)</span></label>
         <p class="small muted">Deux créneaux par jour sont créés, à 9 h et à 14 h. Tu pourras les changer.</p>
         <button class="primary">Créer la journée</button></form></div>`;
-  box.querySelectorAll('[data-jp]').forEach((tr) => tr.addEventListener('click', (e) => {
-    if (e.target.closest('button, input, form')) return;
-    location.hash = `#/admin/jp/${tr.dataset.jp}`;
-  }));
-  (await import('./admin.js')).rowActions(box, list, {
-    days: jpDays,
-    save: async (id, { name, days }) => {
-      await api(`/jp/${id}`, { method: 'PATCH', body: { name } });
-      if (days.length) await api(`/jp/${id}/days`, { method: 'PUT', body: { days } });
-    },
-    remove: async (j) => {
-      if (!confirmBox(`Supprimer « ${j.name} », ses ateliers, ses créneaux et ses ${j.n_participants} inscrits ?`)) return false;
-      await api(`/jp/${j.id}`, { method: 'DELETE' });
-      return true;
-    },
-    reload: () => jpSection(box),
-  });
   const jpPicker = daysPicker(box.querySelector('#jpdays'), []);
   box.querySelector('#newjp').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const r = await api('/jp', { method: 'POST', body: { name: f.get('name'), days: jpPicker.get(), prefill: !!f.get('prefill') } });
-    location.hash = `#/admin/jp/${r.id}`;
+    try {
+      const r = await api('/jp', { method: 'POST', body: { name: f.get('name'), days: jpPicker.get(), prefill: !!f.get('prefill') } });
+      location.hash = `#/admin/jp/${r.id}`;
+    } catch (err) { toast(err.message, 'error'); }
   });
 }
 
+export const jpRowActions = {
+  days: jpDays,
+  save: async (id, { name, days }) => {
+    await api(`/jp/${id}`, { method: 'PATCH', body: { name } });
+    if (days.length) await api(`/jp/${id}/days`, { method: 'PUT', body: { days } });
+  },
+  remove: async (j) => {
+    if (!confirmBox(`Supprimer « ${j.name} », ses ateliers, ses créneaux et ses ${j.n_participants} inscrits ?`)) return false;
+    await api(`/jp/${j.id}`, { method: 'DELETE' });
+    return true;
+  },
+};
+
 // ---------- une journée ----------
 
-const TABS = [['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['inscrits', 'Créneaux et inscrits'], ['planning', 'Groupes et rotations'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
+const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['inscrits', 'Inscrits et créneaux'], ['planning', 'Groupes et rotations'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
 
 export async function jpView(app, id, tab) {
   const jp = await api(`/jp/${id}`);
   if (tab === 'imprimer') return printPlanning(app, jp);
   if (tab === 'affiches') return printPosters(app, jp);
+  if (!TABS.some(([k]) => k === tab)) tab = 'apercu';
   setTitle(jp.name);
   app.innerHTML = `
     <a class="back" href="#/admin">Toutes les sessions</a>
@@ -74,7 +67,41 @@ export async function jpView(app, id, tab) {
     <div id="tab"></div>`;
   const box = app.querySelector('#tab');
   if (tab === 'intervenants') { (await import('./intervenants.js')).intervenantsTab(box, jp); return; }
-  ({ ateliers: ateliersTab, inscrits: inscritsTab, planning: planningTab, materiel: materielTab, reglages: reglagesTab }[tab] || ateliersTab)(box, jp);
+  ({ apercu: apercuTab, ateliers: ateliersTab, inscrits: inscritsTab, planning: planningTab, materiel: materielTab, reglages: reglagesTab }[tab] || apercuTab)(box, jp);
+}
+
+// Vue d'ensemble : les étapes de préparation dans l'ordre, où en est chacune, et les deux ouvertures du jour J
+const STATE_PILL = { done: '<span class="pill ok">Terminé</span>', todo: '<span class="pill warn">À faire</span>', wait: '' };
+async function apercuTab(box, jp) {
+  const [plan, participants, iv] = await Promise.all([
+    api(`/jp/${jp.id}/plan`), api(`/jp/${jp.id}/participants`), api(`/jp/${jp.id}/intervenants`).catch(() => ({ rows: [] })),
+  ]);
+  const R = jpSteps({ jp, plan, participants, intervenants: iv.rows.length });
+  const when = whenLabel(jpDays(jp), parisToday());
+  const c = R.counts;
+  const flag = (k, t, d) => `<label class="check ov-flag"><input type="checkbox" data-k="${k}" ${jp[k] ? 'checked' : ''}>
+    <span><strong>${t}</strong><br><span class="small muted">${d}</span></span></label>`;
+  box.innerHTML = `
+    <div class="facts">
+      <div><div class="v">${esc(when.label)}</div><div class="l">${dates(jp)}</div></div>
+      <div><div class="v">${c.inscrits}</div><div class="l">inscrit${c.inscrits > 1 ? 's' : ''} sur ${plan.slots.length} créneau${plan.slots.length > 1 ? 'x' : ''}</div></div>
+      <div><div class="v">${c.valid}<span class="faint"> / ${c.ateliers}</span></div><div class="l">fiches validées</div></div>
+      <div><div class="v">${c.filled}<span class="faint"> / ${c.seats}</span></div><div class="l">places d'animateur pourvues</div></div>
+    </div>
+    <h2>La préparation, étape par étape</h2>
+    <ol class="ov-steps">${R.steps.map((s, i) => `<li class="ov-step ${s.state} ${s.key === R.next ? 'next' : ''}">
+      <span class="ov-n" aria-hidden="true">${s.state === 'done' ? '✓' : i + 1}</span>
+      <div class="ov-what"><div class="row" style="gap:8px"><strong>${s.title}</strong>${s.key === R.next ? '<span class="pill ink">Prochaine étape</span>' : STATE_PILL[s.state]}</div>
+        <p class="small muted">${esc(s.detail)}</p>
+        ${s.key === 'jour' ? `<div class="ov-flags">
+          ${flag('show_planning', 'Les inscrits voient leur groupe et leur parcours', 'Avec leur code : créneau, groupe et ordre de passage dans les ateliers.')}
+          ${flag('keypoints_published', 'Points clés publiés', 'Les fiches points clés et les mini-grilles deviennent visibles. À cocher le soir de la journée.')}</div>` : ''}</div>
+      ${s.tab ? `<a class="btn ${s.key === R.next ? 'primary' : ''}" href="#/admin/jp/${jp.id}/${s.tab}">${s.action}</a>` : ''}</li>`).join('')}</ol>
+    <p class="small muted">Chaque étape ouvre l'onglet correspondant. Tu peux revenir ici à tout moment avec « Vue d'ensemble ».</p>`;
+  box.querySelectorAll('[data-k]').forEach((cb) => cb.addEventListener('change', async () => {
+    try { await api(`/jp/${jp.id}`, { method: 'PATCH', body: { [cb.dataset.k]: cb.checked ? 1 : 0 } }); jp[cb.dataset.k] = cb.checked ? 1 : 0; toast(cb.checked ? 'Activé' : 'Désactivé'); apercuTab(box, jp); }
+    catch (err) { cb.checked = !cb.checked; toast(err.message, 'error'); }
+  }));
 }
 
 async function ateliersTab(box, jp) {
@@ -120,13 +147,25 @@ async function inscritsTab(box, jp) {
   const labels = {};
   parts.forEach((p) => { if (p.slot_label) { labels[p.slot_label] ??= { n: 0, slot: p.slot_id }; labels[p.slot_label].n++; } });
   const slotOpts = (v) => `<option value="">Sans créneau</option>${slots.map((s) => `<option value="${s.id}" ${s.id === v ? 'selected' : ''}>${slotName(s)}</option>`).join('')}`;
+  const IMPORT = `<details class="guide" ${parts.length ? '' : 'open'}><summary><span><strong>Importer les inscrits</strong><span class="small muted">Depuis la billetterie (CSV) ou un copier-coller</span></span></summary>
+      <div class="fold">
+      <label for="jfile">Fichier CSV</label><input type="file" id="jfile" accept=".csv,.txt,.tsv">
+      <label for="jpaste">Ou colle les lignes, en-têtes compris</label><textarea id="jpaste"></textarea><div id="jmap"></div></div></details>`;
   box.innerHTML = `
     <div class="facts">
       <div><div class="v">${active.length}</div><div class="l">inscrits</div></div>
       ${slots.map((s) => `<div><div class="v">${s.n}</div><div class="l">${slotName(s)}</div></div>`).join('')}
       <div><div class="v">${active.filter((p) => !p.slot_id).length}</div><div class="l">sans créneau</div></div>
     </div>
-    <div class="panel"><h2>Créneaux</h2>
+    ${parts.length ? '' : IMPORT}
+    ${Object.keys(labels).length ? `<div class="panel"><h2>Créneaux de la billetterie</h2>
+      <div class="table-wrap"><table><thead><tr><th>Libellé</th><th class="num">Inscrits</th><th>Créneau</th></tr></thead><tbody>
+      ${Object.entries(labels).map(([l, v]) => `<tr data-label="${esc(l)}"><td>${esc(l)}</td><td class="num">${v.n}</td><td><select data-maplabel aria-label="Créneau">${slotOpts(v.slot)}</select></td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="row" style="margin:18px 0 12px"><button id="jexp">Exporter codes et liens</button><span class="spacer"></span>
+      <input id="jq" type="text" placeholder="Chercher un nom" style="max-width:240px" aria-label="Chercher"></div>
+    <div class="table-wrap"><table><thead><tr><th>Inscrit</th><th>Créneau</th><th class="num">Groupe</th><th>Code</th><th>Statut</th><th></th></tr></thead><tbody id="jrows"></tbody></table></div>
+    <details class="guide"><summary><span><strong>Créneaux et horaires</strong><span class="small muted">${slots.length} créneau${slots.length > 1 ? 'x' : ''} : changer un horaire, en ajouter un, rééquilibrer les effectifs</span></span></summary>
+      <div class="fold">
       <p class="small muted">Chaque créneau dure le temps de faire passer chaque groupe par tous les ateliers. La convocation est fixée 15 minutes avant le début.</p>
       <div class="table-wrap"><table><thead><tr><th>Jour</th><th>Début</th><th class="num">Inscrits</th><th></th></tr></thead><tbody>
       ${slots.map((s) => `<tr data-slot="${s.id}"><td><input type="date" data-sf="day" value="${esc(s.day)}" aria-label="Jour"></td>
@@ -139,16 +178,8 @@ async function inscritsTab(box, jp) {
         <span>vers</span><select id="mvto" style="max-width:220px">${slots.map((s, i) => `<option value="${s.id}" ${i === 1 ? 'selected' : ''}>${slotName(s)} (${s.n})</option>`).join('')}</select>
         <button class="small" id="mv">Déplacer</button></div>
         <p class="small muted">Ce sont les derniers inscrits du créneau qui sont déplacés. Pense à les prévenir dans leur convocation.</p>` : ''}
-    </div>
-    <details class="panel" ${parts.length ? '' : 'open'}><summary style="cursor:pointer"><strong>Importer les inscrits</strong> <span class="muted">depuis la billetterie (CSV) ou un copier-coller</span></summary>
-      <label for="jfile">Fichier CSV</label><input type="file" id="jfile" accept=".csv,.txt,.tsv">
-      <label for="jpaste">Ou colle les lignes, en-têtes compris</label><textarea id="jpaste"></textarea><div id="jmap"></div></details>
-    ${Object.keys(labels).length ? `<div class="panel"><h2>Créneaux de la billetterie</h2>
-      <div class="table-wrap"><table><thead><tr><th>Libellé</th><th class="num">Inscrits</th><th>Créneau</th></tr></thead><tbody>
-      ${Object.entries(labels).map(([l, v]) => `<tr data-label="${esc(l)}"><td>${esc(l)}</td><td class="num">${v.n}</td><td><select data-maplabel aria-label="Créneau">${slotOpts(v.slot)}</select></td></tr>`).join('')}</tbody></table></div></div>` : ''}
-    <div class="row" style="margin:18px 0 12px"><button id="jexp">Exporter codes et liens</button><span class="spacer"></span>
-      <input id="jq" type="text" placeholder="Chercher un nom" style="max-width:240px" aria-label="Chercher"></div>
-    <div class="table-wrap"><table><thead><tr><th>Inscrit</th><th>Créneau</th><th class="num">Groupe</th><th>Code</th><th>Statut</th><th></th></tr></thead><tbody id="jrows"></tbody></table></div>`;
+    </div></details>
+    ${parts.length ? IMPORT : ''}`;
 
   const drawRows = (q = '') => {
     box.querySelector('#jrows').innerHTML = parts.filter((p) => !q || `${p.last_name} ${p.first_name} ${p.email}`.toLowerCase().includes(q.toLowerCase())).map((p) => `<tr data-id="${p.id}" ${p.status === 'annule' ? 'style="opacity:.5"' : ''}>
@@ -224,7 +255,7 @@ async function planningTab(box, jp) {
       <details style="margin-top:14px"><summary style="cursor:pointer"><strong>Composition des groupes</strong></summary>
         <div class="grid cols-4" style="margin-top:10px">${s.groups.map((g) => `<div><strong>Groupe ${g.group}</strong> <span class="faint">(${g.members.length})</span>
           <ul class="small" style="margin:4px 0 0;padding-left:18px">${g.members.map((m) => `<li>${esc(m)}</li>`).join('') || '<li class="faint">vide</li>'}</ul></div>`).join('')}</div></details>
-    </section>`).join('') || '<p class="alert info">Aucun créneau. Ajoute-les dans l\'onglet Créneaux et inscrits.</p>'}`;
+    </section>`).join('') || '<p class="alert info">Aucun créneau. Ajoute-les dans l\'onglet Inscrits et créneaux.</p>'}`;
   box.querySelector('#form').addEventListener('click', async () => {
     try { await api(`/jp/${jp.id}/groups`, { method: 'POST' }); toast('Groupes formés'); planningTab(box, jp); } catch (err) { toast(err.message, 'error'); }
   });

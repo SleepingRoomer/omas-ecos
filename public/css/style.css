@@ -969,6 +969,19 @@ details.guide[open] > summary::after { content: "−"; }
 .cd-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .cd-room { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
 
+/* Menu « Plus » de la barre des organisateurs */
+#nav .nav-more { position: relative; height: 100%; }
+#nav .nav-more > summary { height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--ink-2); cursor: pointer; list-style: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; user-select: none; }
+#nav .nav-more > summary::-webkit-details-marker { display: none; }
+#nav .nav-more > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+#nav .nav-more > summary:hover, #nav .nav-more[open] > summary { color: var(--ink); }
+#nav .nav-more > summary.active { color: var(--ink); border-bottom-color: var(--a); font-weight: 700; }
+#nav .nav-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 230px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: 0 12px 32px rgba(20, 22, 60, .16); display: grid; }
+#nav .nav-menu a { height: auto; padding: 10px 12px; border-bottom: none; margin: 0; border-radius: 8px; }
+#nav .nav-menu a:hover { background: var(--paper-2); }
+#nav .nav-menu a.active { background: var(--a-soft); color: var(--a); }
+#nav a.nav-flat { display: none; }
+
 /* ---------- téléphone : une barre sur une ligne, moins de cadres dans les cadres, rien qui déborde ---------- */
 .l-short { display: none; }
 /* barre des organisateurs sur un écran moyen : libellés courts, pour rester sur une ligne */
@@ -981,6 +994,8 @@ details.guide[open] > summary::after { content: "−"; }
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
   #nav::-webkit-scrollbar { display: none; }
   #nav > :first-child { margin-left: auto; }
+  #nav .nav-more { display: none; }
+  #nav a.nav-flat { display: flex; }
   #nav a, #nav button { flex: none; white-space: nowrap; }
   #nav a { padding: 0 10px; }
   #nav button { padding: 6px 4px 6px 10px; }
@@ -1045,3 +1060,34 @@ details.guide[open] > summary::after { content: "−"; }
 .short-prefix { color: var(--ink-2); margin-left: 4px; }
 .short-new input { margin: 0; }
 .short-under { margin: 6px 0 4px 26px; }
+
+/* Accueil des organisateurs : une seule liste de sessions */
+.kind { display: inline-block; font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 6px; white-space: nowrap; background: var(--a-soft); color: var(--a); }
+.kind.jp { background: #dff3f2; color: var(--b-ink); }
+a.s-name { color: inherit; text-decoration: none; }
+a.s-name:hover { color: var(--a); text-decoration: underline; }
+button.quiet.danger { color: var(--ko); }
+
+/* Vue d'ensemble d'une journée procédure : les étapes dans l'ordre */
+.ov-steps { list-style: none; margin: 12px 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+.ov-step { display: flex; align-items: flex-start; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--line-2); }
+.ov-step:first-child { border-top: none; }
+.ov-step.next { background: var(--a-soft); }
+.ov-n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--paper-2); color: var(--ink-2); }
+.ov-step.done .ov-n { background: var(--ok-soft); color: var(--ok); }
+.ov-step.next .ov-n { background: var(--a); color: #fff; }
+.ov-what { flex: 1; min-width: 0; }
+.ov-what p { margin: 4px 0 0; }
+.ov-step > .btn { flex: none; align-self: center; white-space: nowrap; }
+.ov-flags { display: grid; gap: 8px; margin-top: 12px; }
+.ov-flag { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-weight: 400; }
+.ov-flag input { margin-top: 3px; }
+@media (max-width: 640px) {
+  .ov-step { flex-wrap: wrap; row-gap: 10px; }
+  .ov-what { flex: 1 1 calc(100% - 48px); }
+  .ov-step > .btn { margin-left: 48px; }
+}
+
+/* Sections repliées d'un onglet : ce qu'on fait rarement reste à un clic */
+details.guide > .fold { padding: 0 20px 18px; }
+details.guide > .fold > :first-child { margin-top: 0; }

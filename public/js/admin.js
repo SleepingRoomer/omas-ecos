@@ -1,5 +1,6 @@
 import { api, esc, toast, fmt, pct, frDate, setTitle, downloadCsv, parseTable, confirmBox, plate, rail, disc, daysLabel, daysPicker } from './ui.js';
 import { DOMAINS, TYPES, STATUSES, domainIcon, DEADLINE_STEPS, guessColumns, isCancelled } from './shared.js';
+import { whenLabel, parisToday } from './jp-shared.js';
 
 const link = (role, code) => `${location.origin}/#/?role=${role}&code=${code}`;
 // Jours d'une session : ceux du planning s'il existe, sinon l'intervalle d'origine
@@ -14,49 +15,82 @@ const dates = (e) => daysLabel(examDays(e));
 
 // ---------- liste des sessions ----------
 
+// Une seule liste pour les ECOS blancs et les journées procédure : ce qui arrive d'abord, le passé replié en dessous.
 export async function examsView(app) {
   setTitle('Sessions');
-  const exams = await api('/exams');
+  const jpMod = await import('./jp.js');
+  const [exams, jps] = await Promise.all([api('/exams'), api('/jp').catch(() => [])]);
+  const today = parisToday();
+  const items = [
+    ...exams.map((e) => ({ kind: 'ecos', it: e, days: examDays(e), href: `#/admin/session/${e.id}` })),
+    ...jps.map((j) => ({ kind: 'jp', it: j, days: jpMod.jpDays(j).length ? jpMod.jpDays(j) : [j.starts_on, j.ends_on].filter(Boolean), href: `#/admin/jp/${j.id}` })),
+  ].map((x) => ({ ...x, when: whenLabel(x.days, today), first: x.days.slice().sort()[0] || '' }));
+  const coming = items.filter((x) => x.when.key !== 'past').sort((a, b) => (a.first || '9999').localeCompare(b.first || '9999'));
+  const past = items.filter((x) => x.when.key === 'past').sort((a, b) => b.first.localeCompare(a.first));
+  const pill = (x) => (x.kind === 'ecos' && x.it.eval_open ? '<span class="pill live ok">Saisie ouverte</span>'
+    : `<span class="pill ${x.when.key === 'now' ? 'ok' : x.when.key === 'soon' ? 'warn' : ''}">${esc(x.when.label)}</span>`);
+  const row = (x) => `<tr class="clickable" data-kind="${x.kind}" data-${x.kind === 'ecos' ? 'id' : 'jp'}="${x.it.id}" data-href="${x.href}">
+    <td><span class="kind ${x.kind}">${x.kind === 'ecos' ? 'ECOS blancs' : 'Journée procédure'}</span></td>
+    <td><a class="s-name" href="${x.href}"><strong>${esc(x.it.name)}</strong></a></td><td>${daysLabel(x.days)}</td>
+    <td class="num">${x.kind === 'ecos' ? x.it.n_candidates : x.it.n_participants}</td><td>${pill(x)}</td>
+    <td><div class="row" style="flex-wrap:nowrap;gap:4px;justify-content:flex-end"><button class="small quiet" data-edit>Modifier</button><button class="small quiet danger" data-del>Supprimer</button></div></td></tr>`;
+  const table = (list) => `<div class="table-wrap"><table>
+    <thead><tr><th>Type</th><th>Session</th><th>Dates</th><th class="num">Inscrits</th><th>Quand</th><th></th></tr></thead>
+    <tbody>${list.map(row).join('')}</tbody></table></div>`;
   app.innerHTML = `
-    <h1>Sessions d'ECOS blancs</h1>
-    <p class="lede">Une session regroupe ses 12 stations, ses inscrits et ses résultats.</p>
-    ${exams.length ? `<div class="table-wrap" style="margin-top:20px"><table>
-      <thead><tr><th>Session</th><th>Dates</th><th class="num">Stations</th><th class="num">Inscrits</th><th class="num">Grilles saisies</th><th>Saisie</th><th></th></tr></thead>
-      <tbody>${exams.map((e) => `<tr class="clickable" data-id="${e.id}">
-        <td><strong>${esc(e.name)}</strong></td><td>${dates(e)}</td>
-        <td class="num">${e.n_stations}</td><td class="num">${e.n_candidates}</td><td class="num">${e.n_evaluations}</td>
-        <td>${e.eval_open ? '<span class="pill live ok">Ouverte</span>' : '<span class="pill">Fermée</span>'}</td>
-        <td><div class="row" style="flex-wrap:nowrap;gap:4px"><button class="small" data-edit>Modifier</button><button class="small danger" data-del>Supprimer</button></div></td></tr>`).join('')}</tbody>
-    </table></div>` : '<p class="alert info">Aucune session pour l\'instant. Crée la première ci-dessous.</p>'}
-    <div class="panel">
-      <h2>Créer une session</h2>
-      <form id="new">
-        <div class="grid cols-2">
-          <div><label for="n">Nom</label><input id="n" name="name" required placeholder="ECOS blancs 1, janvier 2027"></div>
-          <div><label>Jours de la session</label><div id="newdays"></div></div>
-        </div>
-        <label class="check" style="margin-top:16px"><input type="checkbox" name="slots" checked>
-          <span>Préparer les 12 stations du guide : A1 à A5, B1 à B5 et deux réserves, avec leurs domaines</span></label>
-        <button class="primary" style="margin-top:16px">Créer la session</button>
-      </form>
-    </div>
-    <div id="impbox"></div>
-    <div id="jpbox"></div>`;
+    <div class="row between" style="align-items:flex-end"><div><h1>Tes sessions</h1>
+      <p class="lede">ECOS blancs et journées procédure, les prochaines en premier. Clique une session pour l'ouvrir.</p></div>
+      <div class="row"><button class="primary" data-new="ecos" aria-expanded="false">Nouvelle session d'ECOS</button><button data-new="jp" aria-expanded="false">Nouvelle journée procédure</button></div></div>
+    <div id="newbox" style="margin-bottom:18px"></div>
+    ${coming.length ? table(coming) : `<p class="alert info">${past.length ? 'Aucune session à venir.' : 'Aucune session pour l\'instant.'} Crée la prochaine avec les boutons ci-dessus.</p>`}
+    ${past.length ? `<details class="guide" ${coming.length ? '' : 'open'}><summary><span><strong>Sessions passées</strong><span class="small muted">${past.length} session${past.length > 1 ? 's' : ''} terminée${past.length > 1 ? 's' : ''}</span></span></summary>
+      <div style="padding:0 16px 16px">${table(past)}</div></details>` : ''}
+    <details class="guide"><summary><span><strong>Restaurer une sauvegarde</strong><span class="small muted">Importer une session depuis un fichier .json téléchargé dans ses réglages</span></span></summary>
+      <div id="impbox" style="padding:0 20px 16px"></div></details>`;
   (await import('./backup.js')).importPanel(app.querySelector('#impbox'), (id) => { location.hash = `#/admin/session/${id}/analyse`; });
-  (await import('./jp.js')).jpSection(app.querySelector('#jpbox'));
-  const picker = daysPicker(app.querySelector('#newdays'), [], () => {}, { weekend: true });
-  app.querySelector('#new').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    const r = await api('/exams', { method: 'POST', body: { name: f.get('name'), days: picker.get(), create_slots: !!f.get('slots') } });
-    location.hash = `#/admin/session/${r.id}`;
-  });
-  app.querySelectorAll('tr[data-id]').forEach((tr) => tr.addEventListener('click', (e) => {
-    if (e.target.closest('button, input, form')) return;
-    location.hash = `#/admin/session/${tr.dataset.id}`;
+
+  // création : un seul formulaire à la fois, ouvert par son bouton
+  const newbox = app.querySelector('#newbox');
+  let openKind = null;
+  const showNew = (kind) => {
+    openKind = openKind === kind ? null : kind;
+    app.querySelectorAll('[data-new]').forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.new === openKind)));
+    if (!openKind) { newbox.innerHTML = ''; return; }
+    if (openKind === 'jp') jpMod.jpCreatePanel(newbox);
+    else {
+      newbox.innerHTML = `<div class="panel">
+        <h2>Nouvelle session d'ECOS</h2>
+        <p class="small muted">Une session regroupe ses 12 stations, ses inscrits et ses résultats.</p>
+        <form id="new">
+          <div class="grid cols-2">
+            <div><label for="n">Nom</label><input id="n" name="name" required placeholder="ECOS blancs 1, janvier 2027"></div>
+            <div><label>Jours de la session</label><div id="newdays"></div></div>
+          </div>
+          <label class="check" style="margin-top:16px"><input type="checkbox" name="slots" checked>
+            <span>Préparer les 12 stations du guide : A1 à A5, B1 à B5 et deux réserves, avec leurs domaines</span></label>
+          <button class="primary" style="margin-top:16px">Créer la session</button>
+        </form></div>`;
+      const picker = daysPicker(newbox.querySelector('#newdays'), [], () => {}, { weekend: true });
+      newbox.querySelector('#new').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = new FormData(e.target);
+        try {
+          const r = await api('/exams', { method: 'POST', body: { name: f.get('name'), days: picker.get(), create_slots: !!f.get('slots') } });
+          location.hash = `#/admin/session/${r.id}`;
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    }
+    newbox.querySelector('input')?.focus();
+  };
+  app.querySelectorAll('[data-new]').forEach((b) => b.addEventListener('click', () => showNew(b.dataset.new)));
+
+  app.querySelectorAll('tr[data-href]').forEach((tr) => tr.addEventListener('click', (e) => {
+    if (e.target.closest('button, input, form, a') || !tr.classList.contains('clickable')) return;
+    location.hash = tr.dataset.href;
   }));
+  const reload = () => examsView(app);
   rowActions(app, exams, {
-    days: examDays, weekend: true,
+    rows: 'tr[data-id]', days: examDays, weekend: true,
     save: async (id, { name, days }) => {
       await api(`/exams/${id}`, { method: 'PATCH', body: { name } });
       if (days.length) {
@@ -75,13 +109,15 @@ export async function examsView(app) {
       }
       return true;
     },
-    reload: () => examsView(app),
+    reload,
   });
+  rowActions(app, jps, { rows: 'tr[data-jp]', ...jpMod.jpRowActions, reload });
 }
 
-// Boutons Modifier et Supprimer d'une liste de sessions (ECOS ou journées procédure)
-export function rowActions(root, items, { save, remove, reload, days, weekend = false }) {
-  root.querySelectorAll('tr[data-id] [data-edit], tr[data-jp] [data-edit]').forEach((b) => b.addEventListener('click', () => {
+// Boutons Modifier et Supprimer d'une liste de sessions (ECOS ou journées procédure) ; `rows` désigne les lignes concernées
+export function rowActions(root, items, { save, remove, reload, days, weekend = false, rows = 'tr[data-id], tr[data-jp]' }) {
+  const each = (what) => rows.split(',').map((r) => `${r.trim()} ${what}`).join(', ');
+  root.querySelectorAll(each('[data-edit]')).forEach((b) => b.addEventListener('click', () => {
     const tr = b.closest('tr');
     const id = tr.dataset.id || tr.dataset.jp;
     const it = items.find((x) => String(x.id) === id);
@@ -100,7 +136,7 @@ export function rowActions(root, items, { save, remove, reload, days, weekend = 
       try { await save(id, { name: f.get('name'), days: picker.get() }); toast('Modifications enregistrées'); reload(); } catch (err) { toast(err.message, 'error'); }
     });
   }));
-  root.querySelectorAll('tr[data-id] [data-del], tr[data-jp] [data-del]').forEach((b) => b.addEventListener('click', async () => {
+  root.querySelectorAll(each('[data-del]')).forEach((b) => b.addEventListener('click', async () => {
     const tr = b.closest('tr');
     const it = items.find((x) => String(x.id) === (tr.dataset.id || tr.dataset.jp));
     try { if (await remove(it)) { toast('Supprimé'); reload(); } } catch (err) { toast(err.message, 'error'); }

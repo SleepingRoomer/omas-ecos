@@ -173,3 +173,63 @@ export const JP1_DRAFTS = [
     },
   },
 ];
+
+// ---------- vue d'ensemble d'une journée procédure ----------
+// Les étapes de préparation, dans l'ordre où on les fait, avec où en est chacune.
+// state : 'done' (terminé), 'todo' (il reste quelque chose à faire), 'wait' (rien à faire pour l'instant).
+// `plan` est la réponse de /jp/:id/plan, `participants` celle de /jp/:id/participants, `intervenants` le nombre d'inscrits.
+const pl = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+export function jpSteps({ jp, plan, participants = [], intervenants = 0 }) {
+  const ateliers = plan?.ateliers || [];
+  const slots = plan?.slots || [];
+  const n = ateliers.length;
+  const valid = ateliers.filter((a) => a.status === 'validee').length;
+  const review = ateliers.filter((a) => a.status === 'relecture').length;
+
+  const seats = slots.length * n;
+  const filled = slots.reduce((t, s) => t + ateliers.filter((a) => s.animators?._ids?.[a.code] || String(s.animators?.[a.code] || '').trim()).length, 0);
+
+  const active = participants.filter((p) => p.status !== 'annule');
+  const noSlot = active.filter((p) => !p.slot_id).length;
+  const placed = active.length - noSlot;
+  const noGroup = active.filter((p) => p.slot_id && !p.group_no).length;
+
+  const steps = [
+    { key: 'ateliers', tab: 'ateliers', title: 'Fiches des ateliers', action: 'Voir les ateliers',
+      state: !n ? 'todo' : valid === n ? 'done' : 'todo',
+      detail: !n ? 'Aucun atelier pour l\'instant.' : valid === n ? `Les ${n} fiches sont validées.`
+        : `${valid} sur ${n} ${valid > 1 ? 'validées' : 'validée'}${review ? `, ${review} en relecture` : ''}.` },
+    { key: 'intervenants', tab: 'intervenants', title: 'Intervenants', action: seats && filled < seats ? 'Placer les intervenants' : 'Voir les intervenants',
+      state: !seats ? 'wait' : filled === seats ? 'done' : 'todo',
+      detail: !seats ? 'Il faut d\'abord des ateliers et des créneaux.'
+        : `${pl(intervenants, 'intervenant inscrit', 'intervenants inscrits')}. ${filled === seats ? 'Chaque atelier a son animateur sur tous les créneaux.' : `${pl(seats - filled, 'place d\'animateur à pourvoir', 'places d\'animateur à pourvoir')} sur ${seats}.`}` },
+    { key: 'inscrits', tab: 'inscrits', title: 'Inscrits', action: !active.length ? 'Importer les inscrits' : noSlot ? 'Placer les inscrits' : 'Voir les inscrits',
+      state: !active.length ? 'todo' : noSlot ? 'todo' : 'done',
+      detail: !active.length ? 'Aucun inscrit importé pour l\'instant.'
+        : `${pl(active.length, 'inscrit', 'inscrits')}${noSlot ? `, dont ${noSlot} sans créneau` : ', tous placés dans un créneau'}.` },
+    { key: 'groupes', tab: 'planning', title: 'Groupes et rotations', action: placed && noGroup ? 'Former les groupes' : 'Voir les groupes',
+      state: !placed ? 'wait' : noGroup ? 'todo' : 'done',
+      detail: !placed ? 'À faire une fois les inscrits placés dans leurs créneaux.'
+        : noGroup ? `${pl(noGroup, 'inscrit n\'a pas encore de groupe', 'inscrits n\'ont pas encore de groupe')}.` : 'Tous les inscrits ont un groupe.' },
+    { key: 'materiel', tab: 'materiel', title: 'Matériel', action: 'Voir la liste de courses',
+      state: 'wait',
+      detail: placed ? `Liste calculée pour ${pl(placed, 'inscrit', 'inscrits')}, à imprimer avant les achats.` : 'La liste se calcule à partir des fiches et du nombre d\'inscrits.' },
+    { key: 'jour', tab: null, title: 'Jour J', action: null,
+      state: jp?.show_planning && jp?.keypoints_published ? 'done' : placed && !noGroup ? 'todo' : 'wait',
+      detail: 'Ouvre le parcours aux inscrits quand les groupes sont prêts, puis publie les points clés le soir de la journée.' },
+  ];
+  // la prochaine étape : la première qui reste à faire
+  const next = steps.find((s) => s.state === 'todo')?.key || null;
+  return { steps, next, counts: { ateliers: n, valid, seats, filled, inscrits: active.length, noSlot, noGroup, intervenants } };
+}
+
+// « dans 3 jours », « demain », « aujourd'hui », « terminée » : où l'on en est par rapport aux jours d'une session
+export function whenLabel(days, today) {
+  const ds = (days || []).filter(Boolean).slice().sort();
+  if (!ds.length) return { key: 'none', label: 'Sans date' };
+  if (today > ds[ds.length - 1]) return { key: 'past', label: 'Terminée' };
+  if (today >= ds[0]) return { key: 'now', label: ds.includes(today) ? 'Aujourd\'hui' : 'En cours' };
+  const d = Math.round((Date.parse(`${ds[0]}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5);
+  return { key: 'soon', label: d === 1 ? 'Demain' : `Dans ${d} jours` };
+}
+export const parisToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
