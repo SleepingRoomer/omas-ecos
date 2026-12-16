@@ -145,7 +145,16 @@ export function rowActions(root, items, { save, remove, reload, days, weekend = 
 
 // ---------- une session ----------
 
-const TABS = [['bord', 'Tableau de bord'], ['stations', 'Stations'], ['candidats', 'Candidats'], ['planning', 'Planning'], ['benevoles', 'Bénévoles'], ['accueil', 'Accueil'], ['direct', 'En direct'], ['materiel', 'Matériel'], ['resultats', 'Résultats'], ['analyse', 'Analyse'], ['reglages', 'Réglages']];
+// Onglets d'une session, rangés par moment : ce qu'on prépare avant, ce qui sert le jour J, ce qu'on lit après.
+// Le groupe du moment (d'après les jours de la session) est mis en avant.
+const TAB_GROUPS = [
+  { tabs: [['bord', 'Tableau de bord']] },
+  { label: 'Préparer', phase: 'avant', tabs: [['stations', 'Stations'], ['candidats', 'Candidats'], ['planning', 'Planning'], ['benevoles', 'Bénévoles'], ['materiel', 'Matériel']] },
+  { label: 'Jour J', phase: 'pendant', tabs: [['accueil', 'Accueil'], ['direct', 'En direct']] },
+  { label: 'Après', phase: 'apres', tabs: [['resultats', 'Résultats'], ['analyse', 'Analyse']] },
+  { tabs: [['reglages', 'Réglages']] },
+];
+const PHASE_OF = { soon: 'avant', none: 'avant', now: 'pendant', past: 'apres' };
 
 export async function examView(app, id, tab) {
   const exam = await api(`/exams/${id}`);
@@ -157,14 +166,17 @@ export async function examView(app, id, tab) {
   if (tab === 'projection') return (await import('./projection.js')).projectionView(app, exam);
   if (tab === 'planning-imprimer') return (await import('./planning.js')).planningPrint(app, exam);
   setTitle(exam.name);
+  const phase = PHASE_OF[whenLabel(examDays(exam), parisToday()).key];
   app.innerHTML = `
     <a class="back" href="#/admin">Toutes les sessions</a>
     <div class="row between" style="align-items:flex-end">
       <div><h1>${esc(exam.name)}</h1><p class="muted" style="margin:6px 0 0">${dates(exam)}</p></div>
       <div class="row">${exam.eval_open ? '<span class="pill live ok">Saisie ouverte</span>' : '<span class="pill">Saisie fermée</span>'}
       ${exam.corrections_published ? '<span class="pill ink">Corrections publiées</span>' : ''}</div></div>
-    <nav class="tabs">${TABS.map(([k, l]) => `<a href="#/admin/session/${id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
+    <nav class="tabs grouped">${TAB_GROUPS.map((g) => `<span class="tab-group ${g.phase === phase ? 'now' : ''}">${g.label ? `<span class="tab-label">${g.label}</span>` : ''}
+      ${g.tabs.map(([k, l]) => `<a href="#/admin/session/${id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</span>`).join('')}</nav>
     <div id="tab"></div>`;
+  app.querySelector('.tabs a.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   const box = app.querySelector('#tab');
   if (tab === 'bord') return (await import('./dashboard.js')).dashboardTab(box, exam);
   if (tab === 'stations') return stationsTab(box, exam);
