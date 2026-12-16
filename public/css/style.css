@@ -1091,3 +1091,13 @@ button.quiet.danger { color: var(--ko); }
 /* Sections repliées d'un onglet : ce qu'on fait rarement reste à un clic */
 details.guide > .fold { padding: 0 20px 18px; }
 details.guide > .fold > :first-child { margin-top: 0; }
+
+/* Onglets d'une session regroupés par moment (préparer, jour J, après) */
+.tabs.grouped { gap: 0; align-items: stretch; }
+.tabs .tab-group { display: flex; align-items: center; gap: 0; flex: none; }
+.tabs .tab-group + .tab-group { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
+.tabs .tab-label { font-size: .7rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding: 0 4px 0 2px; white-space: nowrap; }
+.tabs .tab-group.now .tab-label { color: var(--b-ink); }
+.tabs .tab-group.now .tab-label::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--b); margin-right: 5px; vertical-align: 1px; }
+.tabs.grouped a { padding: 10px 8px; font-size: .93rem; }
+.tabs.grouped .tab-group:last-child { margin-left: auto; }
