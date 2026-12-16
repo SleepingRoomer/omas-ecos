@@ -1045,3 +1045,30 @@ details.guide[open] > summary::after { content: "−"; }
 .short-prefix { color: var(--ink-2); margin-left: 4px; }
 .short-new input { margin: 0; }
 .short-under { margin: 6px 0 4px 26px; }
+
+/* Accueil des organisateurs : une seule liste de sessions */
+.kind { display: inline-block; font-size: .78rem; font-weight: 700; padding: 3px 9px; border-radius: 6px; white-space: nowrap; background: var(--a-soft); color: var(--a); }
+.kind.jp { background: #dff3f2; color: var(--b-ink); }
+a.s-name { color: inherit; text-decoration: none; }
+a.s-name:hover { color: var(--a); text-decoration: underline; }
+button.quiet.danger { color: var(--ko); }
+
+/* Vue d'ensemble d'une journée procédure : les étapes dans l'ordre */
+.ov-steps { list-style: none; margin: 12px 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+.ov-step { display: flex; align-items: flex-start; gap: 16px; padding: 16px 20px; border-top: 1px solid var(--line-2); }
+.ov-step:first-child { border-top: none; }
+.ov-step.next { background: var(--a-soft); }
+.ov-n { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--paper-2); color: var(--ink-2); }
+.ov-step.done .ov-n { background: var(--ok-soft); color: var(--ok); }
+.ov-step.next .ov-n { background: var(--a); color: #fff; }
+.ov-what { flex: 1; min-width: 0; }
+.ov-what p { margin: 4px 0 0; }
+.ov-step > .btn { flex: none; align-self: center; white-space: nowrap; }
+.ov-flags { display: grid; gap: 8px; margin-top: 12px; }
+.ov-flag { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); font-weight: 400; }
+.ov-flag input { margin-top: 3px; }
+@media (max-width: 640px) {
+  .ov-step { flex-wrap: wrap; row-gap: 10px; }
+  .ov-what { flex: 1 1 calc(100% - 48px); }
+  .ov-step > .btn { margin-left: 48px; }
+}
