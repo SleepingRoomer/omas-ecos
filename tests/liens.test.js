@@ -12,6 +12,8 @@ test('seules les pages d\'inscription peuvent être visées', () => {
   assert.ok(TARGET_RE.test('#/intervenant/3'));
   assert.ok(TARGET_RE.test('#/evaluateur/12'));
   assert.ok(TARGET_RE.test('#/benevole/1'));
+  assert.ok(TARGET_RE.test('#/benevole-jp/4'));
+  assert.ok(!TARGET_RE.test('#/benevole-jp/'));
   assert.ok(!TARGET_RE.test('https://ailleurs.example/'));
   assert.ok(!TARGET_RE.test('#/admin/session/1'));
 });

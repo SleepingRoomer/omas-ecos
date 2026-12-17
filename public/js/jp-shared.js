@@ -174,12 +174,44 @@ export const JP1_DRAFTS = [
   },
 ];
 
+// ---------- bénévoles d'une journée procédure ----------
+// Postes définis par les organisateurs : nom libre, nombre voulu par demi-journée. Un poste sans identifiant en reçoit un.
+export function cleanPosts(list) {
+  const kept = [];
+  for (const p of Array.isArray(list) ? list : []) {
+    const name = String(p?.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!name || kept.length >= 12) continue;
+    kept.push({ id: /^[a-z0-9]{2,12}$/.test(String(p?.id || '')) ? String(p.id) : '', name, count: Math.min(50, Math.max(0, Math.round(Number(p?.count)) || 0)) });
+  }
+  // les identifiants déjà donnés sont gardés (les placements s'y réfèrent) ; les nouveaux postes en reçoivent un libre
+  const seen = new Set();
+  for (const p of kept) { if (p.id && !seen.has(p.id)) seen.add(p.id); else p.id = ''; }
+  let n = 1;
+  for (const p of kept) { if (!p.id) { while (seen.has(`p${n}`)) n++; p.id = `p${n}`; seen.add(p.id); } }
+  return kept;
+}
+// Où en est chaque poste sur chaque créneau : { seats, filled, bySlot: { <créneau>: { <poste>: { need, got } } } }.
+// Un bénévole placé sur un poste retiré, ou sur un créneau qui n'existe plus, ne compte pas ; au-delà du nombre voulu non plus.
+export function benevoleCover(posts, slots, rows) {
+  const bySlot = {}; let seats = 0; let filled = 0;
+  for (const s of slots || []) {
+    bySlot[s.id] = {};
+    for (const p of posts || []) {
+      const got = (rows || []).filter((r) => r.assign?.[s.id] === p.id).length;
+      bySlot[s.id][p.id] = { need: p.count, got };
+      seats += p.count; filled += Math.min(got, p.count);
+    }
+  }
+  return { seats, filled, bySlot };
+}
+
 // ---------- vue d'ensemble d'une journée procédure ----------
 // Les étapes de préparation, dans l'ordre où on les fait, avec où en est chacune.
 // state : 'done' (terminé), 'todo' (il reste quelque chose à faire), 'wait' (rien à faire pour l'instant).
-// `plan` est la réponse de /jp/:id/plan, `participants` celle de /jp/:id/participants, `intervenants` le nombre d'inscrits.
+// `plan` est la réponse de /jp/:id/plan, `participants` celle de /jp/:id/participants, `intervenants` le nombre d'inscrits,
+// `benevoles` la réponse de /jp/:id/benevoles ({ posts, rows }) : l'étape n'apparaît que si des postes sont définis.
 const pl = (n, one, many) => `${n} ${n > 1 ? many : one}`;
-export function jpSteps({ jp, plan, participants = [], intervenants = 0 }) {
+export function jpSteps({ jp, plan, participants = [], intervenants = 0, benevoles = null }) {
   const ateliers = plan?.ateliers || [];
   const slots = plan?.slots || [];
   const n = ateliers.length;
@@ -194,6 +226,9 @@ export function jpSteps({ jp, plan, participants = [], intervenants = 0 }) {
   const placed = active.length - noSlot;
   const noGroup = active.filter((p) => p.slot_id && !p.group_no).length;
 
+  const bPosts = benevoles?.posts || []; const bRows = benevoles?.rows || [];
+  const cover = benevoleCover(bPosts, slots, bRows);
+
   const steps = [
     { key: 'ateliers', tab: 'ateliers', title: 'Fiches des ateliers', action: 'Voir les ateliers',
       state: !n ? 'todo' : valid === n ? 'done' : 'todo',
@@ -203,6 +238,10 @@ export function jpSteps({ jp, plan, participants = [], intervenants = 0 }) {
       state: !seats ? 'wait' : filled === seats ? 'done' : 'todo',
       detail: !seats ? 'Il faut d\'abord des ateliers et des créneaux.'
         : `${pl(intervenants, 'intervenant inscrit', 'intervenants inscrits')}. ${filled === seats ? 'Chaque atelier a son animateur sur tous les créneaux.' : `${pl(seats - filled, 'place d\'animateur à pourvoir', 'places d\'animateur à pourvoir')} sur ${seats}.`}` },
+    ...(bPosts.length ? [{ key: 'benevoles', tab: 'benevoles', title: 'Bénévoles', action: cover.filled < cover.seats ? 'Placer les bénévoles' : 'Voir les bénévoles',
+      state: !cover.seats ? 'wait' : cover.filled === cover.seats ? 'done' : 'todo',
+      detail: !cover.seats ? 'Indique combien il en faut par poste.'
+        : `${pl(bRows.length, 'bénévole inscrit', 'bénévoles inscrits')}. ${cover.filled === cover.seats ? 'Tous les postes sont pourvus sur tous les créneaux.' : `${pl(cover.seats - cover.filled, 'poste à pourvoir', 'postes à pourvoir')} sur ${cover.seats}.`}` }] : []),
     { key: 'inscrits', tab: 'inscrits', title: 'Inscrits', action: !active.length ? 'Importer les inscrits' : noSlot ? 'Placer les inscrits' : 'Voir les inscrits',
       state: !active.length ? 'todo' : noSlot ? 'todo' : 'done',
       detail: !active.length ? 'Aucun inscrit importé pour l\'instant.'

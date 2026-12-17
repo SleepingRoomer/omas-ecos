@@ -1123,3 +1123,13 @@ details.guide > .fold > :first-child { margin-top: 0; }
   .db-rows .ov-what { flex-basis: 100%; }
   .db-rows .ov-step > .btn { margin-left: 0; }
 }
+
+/* Postes de bénévoles d'une journée procédure */
+.bp-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bp-chip { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: .9rem; }
+.bp-chip span { color: var(--ink-2); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.bp-chip.ok { background: var(--ok-soft); border-color: transparent; }
+.bp-chip.ok span { color: var(--ok); font-weight: 700; }
+.bp-chip.over { background: var(--r-soft); border-color: transparent; }
+.bp-row { margin-top: 8px; align-items: center; }
+.bp-row input { margin: 0; }

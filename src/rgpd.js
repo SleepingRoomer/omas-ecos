@@ -71,6 +71,8 @@ export async function rgpdPurge(env, { now = Date.now() } = {}) {
   // intervenants des journées procédure : effacés avec la même durée que les bénévoles, après la dernière journée
   const iv = await db.prepare('DELETE FROM jp_intervenants WHERE jp_id IN (SELECT id FROM jp_days WHERE COALESCE(ends_on, starts_on) < ?)').bind(cutoff).run().catch(() => null);
   out.intervenants = iv?.meta?.changes ?? 0;
+  const bj = await db.prepare('DELETE FROM jp_benevoles WHERE jp_id IN (SELECT id FROM jp_days WHERE COALESCE(ends_on, starts_on) < ?)').bind(cutoff).run().catch(() => null);
+  out.benevoles_jp = bj?.meta?.changes ?? 0;
   return out;
 }
 
