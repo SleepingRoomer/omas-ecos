@@ -83,3 +83,36 @@ test('équipe : une seule demi-journée incomplète garde son détail, et devien
   assert.match(r[1].text, /Personne au chrono : sam\. 6 après-midi\./);
   assert.equal(r[1].level, 'todo');
 });
+
+// ---------- bénévoles des journées procédure ----------
+import { cleanPosts, benevoleCover } from '../public/js/jp-shared.js';
+
+test('postes : noms libres nettoyés, identifiants stables et uniques, nombres bornés', () => {
+  const r = cleanPosts([{ name: '  Accueil   des étudiants ', count: '2' }, { id: 'p1', name: 'Photos', count: -3 }, { name: '' }, { id: 'p1', name: 'Logistique', count: 999 }]);
+  assert.deepEqual(r.map((p) => p.name), ['Accueil des étudiants', 'Photos', 'Logistique']);
+  assert.equal(new Set(r.map((p) => p.id)).size, 3);
+  assert.equal(r.find((p) => p.name === 'Photos').id, 'p1');
+  assert.deepEqual(r.map((p) => p.count), [2, 0, 50]);
+  assert.deepEqual(cleanPosts('n\'importe quoi'), []);
+});
+
+test('couverture : par créneau et par poste, sans compter au-delà du besoin ni les postes retirés', () => {
+  const posts = [{ id: 'a', name: 'Accueil', count: 2 }, { id: 'l', name: 'Logistique', count: 1 }];
+  const slots = [{ id: 1 }, { id: 2 }];
+  const rows = [{ assign: { 1: 'a' } }, { assign: { 1: 'a', 2: 'l' } }, { assign: { 1: 'a' } }, { assign: { 2: 'vieux' } }];
+  const c = benevoleCover(posts, slots, rows);
+  assert.equal(c.seats, 6);
+  assert.equal(c.filled, 3);
+  assert.deepEqual(c.bySlot[1].a, { need: 2, got: 3 });
+  assert.deepEqual(c.bySlot[2].a, { need: 2, got: 0 });
+});
+
+test('vue d\'ensemble : l\'étape Bénévoles n\'apparaît que si des postes sont définis', () => {
+  const plan = { ateliers: [{ code: 'P1', status: 'validee' }], slots: [{ id: 1, animators: {} }] };
+  assert.ok(!jpSteps({ jp: {}, plan }).steps.some((s) => s.key === 'benevoles'));
+  const r = jpSteps({ jp: {}, plan, benevoles: { posts: [{ id: 'a', name: 'Accueil', count: 2 }], rows: [{ assign: { 1: 'a' } }] } });
+  const st = r.steps.find((s) => s.key === 'benevoles');
+  assert.equal(st.state, 'todo');
+  assert.match(st.detail, /1 bénévole inscrit\. 1 poste à pourvoir sur 2\./);
+  assert.equal(r.steps.findIndex((s) => s.key === 'benevoles'), r.steps.findIndex((s) => s.key === 'intervenants') + 1);
+});

@@ -6,7 +6,7 @@
 
 export const RESERVED = ['api', 'js', 'css', 'img', 'fonts', 'fiches', 'sw', 'index', 'admin', 'www', 'confidentialite', 'login', 'inesomas'];
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
-export const TARGET_RE = /^#\/(intervenant|evaluateur|benevole)\/(\d+)$/;
+export const TARGET_RE = /^#\/(intervenant|evaluateur|benevole|benevole-jp)\/(\d+)$/;
 
 export function cleanSlug(s) {
   const v = String(s || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
@@ -29,6 +29,12 @@ async function describe(db, target) {
     if (!jp) return null;
     const name = /^journ[ée]es? /i.test(jp.name) ? jp.name.charAt(0).toLowerCase() + jp.name.slice(1) : jp.name;
     return { title: `Intervenir aux ${name}`, description: 'Internes, docteurs juniors, CCA : anime un atelier de gestes pour les externes, sur la demi-journée de ton choix. Inscription en deux minutes.' };
+  }
+  if (kind === 'benevole-jp') {
+    const jp = await db.prepare('SELECT name FROM jp_days WHERE id = ?').bind(id).first();
+    if (!jp) return null;
+    const name = /^journ[ée]es? /i.test(jp.name) ? jp.name.charAt(0).toLowerCase() + jp.name.slice(1) : jp.name;
+    return { title: `Devenir bénévole aux ${name}`, description: 'Accueil, logistique, coup de main : rejoins l\'équipe des journées procédure d\'OMAS Externat, sur la demi-journée de ton choix. Inscription en deux minutes.' };
   }
   const ex = await db.prepare('SELECT name FROM exams WHERE id = ?').bind(id).first();
   if (!ex) return null;

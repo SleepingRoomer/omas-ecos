@@ -51,7 +51,7 @@ export const jpRowActions = {
 
 // ---------- une journée ----------
 
-const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['inscrits', 'Inscrits et créneaux'], ['planning', 'Groupes et rotations'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
+const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['planning', 'Groupes et rotations'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
 
 export async function jpView(app, id, tab) {
   const jp = await api(`/jp/${id}`);
@@ -67,16 +67,18 @@ export async function jpView(app, id, tab) {
     <div id="tab"></div>`;
   const box = app.querySelector('#tab');
   if (tab === 'intervenants') { (await import('./intervenants.js')).intervenantsTab(box, jp); return; }
+  if (tab === 'benevoles') { (await import('./benevoles-jp.js')).jpBenevolesTab(box, jp); return; }
   ({ apercu: apercuTab, ateliers: ateliersTab, inscrits: inscritsTab, planning: planningTab, materiel: materielTab, reglages: reglagesTab }[tab] || apercuTab)(box, jp);
 }
 
 // Vue d'ensemble : les étapes de préparation dans l'ordre, où en est chacune, et les deux ouvertures du jour J
 const STATE_PILL = { done: '<span class="pill ok">Terminé</span>', todo: '<span class="pill warn">À faire</span>', wait: '' };
 async function apercuTab(box, jp) {
-  const [plan, participants, iv] = await Promise.all([
+  const [plan, participants, iv, bn] = await Promise.all([
     api(`/jp/${jp.id}/plan`), api(`/jp/${jp.id}/participants`), api(`/jp/${jp.id}/intervenants`).catch(() => ({ rows: [] })),
+    api(`/jp/${jp.id}/benevoles`).catch(() => null),
   ]);
-  const R = jpSteps({ jp, plan, participants, intervenants: iv.rows.length });
+  const R = jpSteps({ jp, plan, participants, intervenants: iv.rows.length, benevoles: bn });
   const when = whenLabel(jpDays(jp), parisToday());
   const c = R.counts;
   const flag = (k, t, d) => `<label class="check ov-flag"><input type="checkbox" data-k="${k}" ${jp[k] ? 'checked' : ''}>
