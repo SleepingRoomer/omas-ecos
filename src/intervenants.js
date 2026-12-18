@@ -1,8 +1,9 @@
 // Intervenants des journées procédure : le lien public remplace le Google Form d'avant.
 // Chacun indique ses demi-journées et les gestes qu'il aimerait montrer ; les organisateurs le placent ensuite
 // sur un atelier par créneau (onglet Intervenants). L'affectation est gardée dans jp_slots.animators :
-// { <code de l'atelier>: "Prénom Nom", _ids: { <code>: id de l'intervenant } }, ce qui garde les impressions telles quelles.
+// { <code de l'atelier>: "Prénom Nom, Prénom Nom", _ids: { <code>: [ids des intervenants] } }, lu par atelierTeam (jp-shared.js).
 import { layout, sendMails } from './mail.js';
+import { atelierNeed, atelierTeam } from '../public/js/jp-shared.js';
 
 // 5e et 6e années d'internat : docteur junior (DJ1, DJ2). « Autre » est précisé à la main dans le formulaire.
 export const INTERVENANT_STATUS = ['1re année d\'internat', '2e année d\'internat', '3e année d\'internat', '4e année d\'internat', 'Docteur junior (DJ1, 5e année)', 'Docteur junior (DJ2, 6e année)', 'CCA / Assistant'];
@@ -87,6 +88,15 @@ export function registerIntervenants(app, h) {
     return c.json({ ok: true });
   });
 
+  // Nombre d'intervenants voulu : pour un atelier (`atelier_id`) ou pour tous ceux de la journée
+  app.put('/jp/:id/intervenants/need', need('admin'), async (c) => {
+    const b = await c.req.json();
+    const count = atelierNeed({ intervenants: b.count });
+    await run(c.env.DB, `UPDATE jp_ateliers SET content = json_set(content, '$.intervenants', ?) WHERE jp_id = ?${b.atelier_id ? ' AND id = ?' : ''}`,
+      ...[count, c.req.param('id'), ...(b.atelier_id ? [b.atelier_id] : [])]);
+    return c.json({ ok: true, count });
+  });
+
   // Prévenir chaque intervenant placé : son ou ses ateliers, le jour et l'heure
   app.post('/jp/:id/intervenants/notify', need('admin'), async (c) => {
     const db = c.env.DB;
@@ -94,7 +104,7 @@ export function registerIntervenants(app, h) {
     const people = await all(db, 'SELECT * FROM jp_intervenants WHERE jp_id = ?', jp.id);
     const msgs = [];
     for (const p of people) {
-      const mine = slots.flatMap((s) => Object.entries(s.animators?._ids || {}).filter(([, id]) => Number(id) === p.id).map(([code]) => ({ s, a: ateliers.find((x) => x.code === code) })));
+      const mine = slots.flatMap((s) => Object.keys(s.animators?._ids || {}).filter((code) => atelierTeam(s.animators, code).ids.includes(p.id)).map((code) => ({ s, a: ateliers.find((x) => x.code === code) })));
       if (!mine.length) continue;
       msgs.push({ kind: 'intervenant_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
         subject: `Ton atelier aux ${jp.name}`,

@@ -1,7 +1,7 @@
 // Intervenants des journées procédure : le formulaire public (à la place du Google Form) et l'onglet des organisateurs,
 // où l'on place chacun sur un atelier, créneau par créneau.
 import { api, esc, toast, setTitle, downloadCsv, confirmBox, atelierPlate } from './ui.js';
-import { atelierNo } from './jp-shared.js';
+import { atelierNo, atelierNeed, atelierTeam, MAX_INTERVENANTS } from './jp-shared.js';
 import { SPECIALTIES } from './shared.js';
 import { shortLinkBox } from './liens.js';
 
@@ -77,53 +77,87 @@ export async function intervenantsTab(box, jp) {
   const link = `${location.origin}/#/intervenant/${jp.id}`;
   const byId = Object.fromEntries(people.map((p) => [p.id, p]));
   const name = (p) => `${p.first_name} ${p.last_name}`;
-  // affectations en cours d'édition : créneau → { code: id }
-  const plan = Object.fromEntries(slots.map((s) => [s.id, { ...(s.animators._ids || {}) }]));
-  const loadOf = (pid) => Object.values(plan).reduce((n, m) => n + Object.values(m).filter((x) => Number(x) === pid).length, 0);
+  // un nom affiché ne contient pas de virgule : elle sépare les intervenants d'un même atelier
+  const listed = (p) => name(p).replace(/\s*[,;/&+]\s*|\s+et\s+/g, ' ');
+  // affectations en cours d'édition : créneau → { code: [places] }, une place étant l'id d'un inscrit, un nom saisi à la main ou null
+  const plan = Object.fromEntries(slots.map((s) => [s.id, Object.fromEntries([...new Set([...ateliers.map((a) => a.code), ...Object.keys(s.animators._ids || {})])].map((code) => {
+    const { ids, names, free } = atelierTeam(s.animators, code);
+    return [code, [...ids.map((id, i) => (byId[id] ? id : names[i] || null)), ...free].filter(Boolean)];
+  }))]));
+  const seatsOf = (sid, code) => plan[sid][code] || [];
+  const taken = (sid, a) => Math.min(atelierNeed(a), seatsOf(sid, a.code).filter(Boolean).length);
+  const placedIn = (sid, pid) => Object.keys(plan[sid]).filter((code) => plan[sid][code].includes(pid));
+  const loadOf = (pid) => slots.reduce((n, s) => n + placedIn(s.id, pid).length, 0);
   const wants = (p, code) => p.ateliers.includes(code);
   let open = slots[0]?.id || null;
 
   const auto = (sid) => {
-    const m = plan[sid];
-    const free = () => people.filter((p) => p.slots.includes(sid) && !Object.values(m).some((x) => Number(x) === p.id));
-    for (const a of ateliers) {
-      if (m[a.code]) continue;
-      const c = free().sort((x, y) => (wants(y, a.code) - wants(x, a.code)) || (y.ateliers.includes('any') - x.ateliers.includes('any')) || loadOf(x.id) - loadOf(y.id))[0];
-      if (c && (wants(c, a.code) || c.ateliers.includes('any'))) m[a.code] = c.id;
+    const free = () => people.filter((p) => p.slots.includes(sid) && !placedIn(sid, p.id).length);
+    const put = (a, p) => { const l = seatsOf(sid, a.code).slice(); const hole = l.findIndex((x) => !x); if (hole >= 0) l[hole] = p.id; else l.push(p.id); plan[sid][a.code] = l; };
+    // une place après l'autre : chaque atelier a son premier intervenant avant qu'un autre reçoive le deuxième
+    for (let k = 1; k <= MAX_INTERVENANTS; k++) {
+      const open = () => ateliers.filter((a) => atelierNeed(a) >= k && taken(sid, a) < k);
+      for (const a of open()) {
+        const c = free().sort((x, y) => (wants(y, a.code) - wants(x, a.code)) || (y.ateliers.includes('any') - x.ateliers.includes('any')) || loadOf(x.id) - loadOf(y.id))[0];
+        if (c && (wants(c, a.code) || c.ateliers.includes('any'))) put(a, c);
+      }
+      // ceux qui ne voulaient que d'autres gestes restent libres : on les propose seulement s'il reste des places vides
+      for (const a of open()) { const c = free()[0]; if (c) put(a, c); }
     }
-    // ceux qui ne voulaient que d'autres gestes restent libres : on les propose seulement s'il reste des ateliers vides
-    for (const a of ateliers) { if (!m[a.code]) { const c = free()[0]; if (c) m[a.code] = c.id; } }
   };
   const save = async (sid) => {
     const s = slots.find((x) => x.id === sid);
-    const ids = Object.fromEntries(Object.entries(plan[sid]).filter(([, v]) => v));
+    const next = { _ids: {} };
     // les noms vont aussi dans les animateurs du créneau : planning imprimé et affiches les reprennent
-    const names = Object.fromEntries(ateliers.map((a) => [a.code, ids[a.code] ? name(byId[ids[a.code]]) : (s.animators._ids?.[a.code] ? '' : s.animators[a.code] || '')]));
-    s.animators = { ...names, _ids: ids };
-    await api(`/slots/${sid}`, { method: 'PATCH', body: { animators: s.animators } });
+    for (const code of new Set([...ateliers.map((a) => a.code), ...Object.keys(plan[sid])])) {
+      const ids = seatsOf(sid, code).filter((x) => typeof x === 'number');
+      const free = seatsOf(sid, code).filter((x) => x && typeof x === 'string');
+      next[code] = [...ids.map((id) => listed(byId[id])), ...free].join(', ');
+      if (ids.length) next._ids[code] = ids;
+    }
+    await api(`/slots/${sid}`, { method: 'PATCH', body: { animators: next } });
+    s.animators = next;
+  };
+  const setNeed = async (count, a) => {
+    try {
+      await api(`/jp/${jp.id}/intervenants/need`, { method: 'PUT', body: { count, ...(a ? { atelier_id: a.id } : {}) } });
+      for (const x of a ? [a] : ateliers) x.intervenants = count;
+      toast(a ? 'Nombre d\'intervenants enregistré' : `${count} intervenant${count > 1 ? 's' : ''} par atelier`);
+    } catch (err) { toast(err.message, 'error'); }
+    draw();
   };
 
   const draw = () => {
     const s = slots.find((x) => x.id === open);
     const avail = s ? people.filter((p) => p.slots.includes(s.id)) : [];
-    const used = s ? new Set(Object.values(plan[s.id]).map(Number)) : new Set();
-    const filled = (sid) => ateliers.filter((a) => plan[sid][a.code]).length;
+    const used = s ? new Set(Object.values(plan[s.id]).flat()) : new Set();
+    const filled = (sid) => ateliers.reduce((t, a) => t + taken(sid, a), 0);
+    const total = ateliers.reduce((t, a) => t + atelierNeed(a), 0);
+    const same = ateliers.every((a) => atelierNeed(a) === atelierNeed(ateliers[0])) ? atelierNeed(ateliers[0]) : 0;
+    const counts = (cur) => Array.from({ length: MAX_INTERVENANTS }, (_, i) => `<option value="${i + 1}" ${cur === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('');
     box.innerHTML = `
       <div class="facts"><div><div class="v">${people.length}</div><div class="l">intervenants inscrits</div></div>
-        ${slots.map((x) => `<div><div class="v">${filled(x.id)}<span class="faint"> / ${ateliers.length}</span></div><div class="l">${esc(slotLabel(x))}</div></div>`).join('')}</div>
+        ${slots.map((x) => `<div><div class="v">${filled(x.id)}<span class="faint"> / ${total}</span></div><div class="l">${esc(slotLabel(x))}</div></div>`).join('')}</div>
 
       ${slots.length && ateliers.length ? `<h2>Qui anime quel atelier</h2>
+      <div class="row" style="margin:0 0 12px"><label for="iv-need" style="margin:0">Intervenants par atelier</label>
+        <select id="iv-need" style="width:auto">${same ? '' : '<option value="" selected>Selon l\'atelier</option>'}${counts(same)}</select>
+        <span class="small muted">Pour tous les ateliers, sur chaque créneau. Tu peux changer le nombre d'un seul atelier dans le tableau.</span></div>
       <div class="seg vol-hd" role="tablist">${slots.map((x) => `<button type="button" data-slot="${x.id}" class="${x.id === open ? 'on' : ''}" aria-selected="${x.id === open}">${esc(slotLabel(x))}
-        <span class="pill ${filled(x.id) === ateliers.length ? 'ok' : filled(x.id) ? 'warn' : ''}">${filled(x.id)}/${ateliers.length}</span></button>`).join('')}</div>
+        <span class="pill ${filled(x.id) === total ? 'ok' : filled(x.id) ? 'warn' : ''}">${filled(x.id)}/${total}</span></button>`).join('')}</div>
       <div class="row between" style="margin:10px 0"><span class="small muted">${avail.length} intervenant${avail.length > 1 ? 's' : ''} disponible${avail.length > 1 ? 's' : ''} sur ce créneau. ★ : a demandé ce geste.</span>
         <div class="row"><button class="small" id="iv-auto">Compléter automatiquement</button><button class="small quiet" id="iv-clear">Vider</button><button class="small primary" id="iv-save">Enregistrer</button></div></div>
-      <div class="table-wrap"><table><thead><tr><th>Atelier</th><th>Intervenant</th></tr></thead><tbody>
-        ${ateliers.map((a) => { const cur = Number(plan[s.id][a.code]) || null;
-          const opts = avail.filter((p) => p.id === cur || !used.has(p.id)).sort((x, y) => wants(y, a.code) - wants(x, a.code) || name(x).localeCompare(name(y), 'fr'));
-          const freeText = !cur && s.animators[a.code] ? s.animators[a.code] : '';
-          return `<tr><td><div class="row" style="flex-wrap:nowrap">${atelierPlate(a.code, a.emoji)}<span>${esc(a.title || atelierNo(a.code))}</span></div></td>
-          <td><select data-at="${esc(a.code)}" aria-label="Intervenant ${esc(a.title || a.code)}"><option value="">${freeText ? esc(`${freeText} (saisi à la main)`) : 'Personne'}</option>
-            ${opts.map((p) => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${wants(p, a.code) ? '★ ' : ''}${esc(name(p))} (${esc(p.status || '')}${p.specialty ? `, ${esc(p.specialty)}` : ''})</option>`).join('')}</select></td></tr>`; }).join('')}
+      <div class="table-wrap"><table><thead><tr><th>Atelier</th><th>Nombre</th><th>Intervenants</th></tr></thead><tbody>
+        ${ateliers.map((a) => { const seats = seatsOf(s.id, a.code); const t = a.title || atelierNo(a.code);
+          // une personne déjà placée reste visible même si l'on a baissé le nombre voulu
+          const rows = Array.from({ length: Math.max(atelierNeed(a), seats.length) }, (_, i) => { const cur = seats[i] || null;
+            const opts = avail.concat(typeof cur === 'number' && !avail.includes(byId[cur]) ? [byId[cur]] : []).filter((p) => p.id === cur || !used.has(p.id)).sort((x, y) => wants(y, a.code) - wants(x, a.code) || name(x).localeCompare(name(y), 'fr'));
+            return `<select data-at="${esc(a.code)}" data-seat="${i}" aria-label="Intervenant ${i + 1}, ${esc(t)}"><option value="">Personne</option>
+            ${typeof cur === 'string' ? `<option value="libre" selected>${esc(cur)} (saisi à la main)</option>` : ''}
+            ${opts.map((p) => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${wants(p, a.code) ? '★ ' : ''}${esc(name(p))} (${esc(p.status || '')}${p.specialty ? `, ${esc(p.specialty)}` : ''})</option>`).join('')}</select>${i >= atelierNeed(a) ? '<div class="small muted">En plus du nombre voulu</div>' : ''}`; });
+          return `<tr><td><div class="row" style="flex-wrap:nowrap">${atelierPlate(a.code, a.emoji)}<span>${esc(t)}</span></div></td>
+          <td><select data-need="${a.id}" style="width:auto" aria-label="Nombre d'intervenants, ${esc(t)}">${counts(atelierNeed(a))}</select></td>
+          <td><div style="display:grid;gap:6px">${rows.map((x) => `<div>${x}</div>`).join('')}</div></td></tr>`; }).join('')}
       </tbody></table></div>
       <div class="row" style="margin-top:12px"><button class="small" id="iv-notify">Prévenir les intervenants placés</button>
         <span class="small muted">Un e-mail à chacun : son ou ses ateliers, le jour et l'heure.</span></div>`
@@ -136,7 +170,7 @@ export async function intervenantsTab(box, jp) {
           <div class="small muted">${esc(p.email)}${p.phone ? `, ${esc(p.phone)}` : ''}</div>${p.note ? `<div class="small">${esc(p.note)}</div>` : ''}</td>
           <td class="small">${p.slots.map((id) => slots.find((x) => x.id === id)).filter(Boolean).map((x) => esc(slotLabel(x))).join('<br>')}</td>
           <td class="small">${p.ateliers.map((c) => (c === 'any' ? 'Peu importe' : esc(ateliers.find((a) => a.code === c)?.title || c))).join(', ')}</td>
-          <td class="small">${slots.flatMap((x) => Object.entries(plan[x.id]).filter(([, v]) => Number(v) === p.id).map(([c]) => `${esc(slotLabel(x))} : ${esc(ateliers.find((a) => a.code === c)?.title || c)}`)).join('<br>') || '<span class="faint">non</span>'}</td>
+          <td class="small">${slots.flatMap((x) => placedIn(x.id, p.id).map((c) => `${esc(slotLabel(x))} : ${esc(ateliers.find((a) => a.code === c)?.title || c)}`)).join('<br>') || '<span class="faint">non</span>'}</td>
           <td><button class="small quiet danger" data-del>Retirer</button></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="panel">Personne pour l\'instant. Ouvre les inscriptions et partage le lien.</p>'}`;
     bind();
@@ -144,7 +178,15 @@ export async function intervenantsTab(box, jp) {
 
   const bind = () => {
     box.querySelectorAll('[data-slot]').forEach((b) => b.addEventListener('click', () => { open = Number(b.dataset.slot); draw(); }));
-    box.querySelectorAll('[data-at]').forEach((sel) => sel.addEventListener('change', () => { plan[open][sel.dataset.at] = Number(sel.value) || null; draw(); }));
+    box.querySelectorAll('[data-at]').forEach((sel) => sel.addEventListener('change', () => {
+      const l = seatsOf(open, sel.dataset.at).slice(); const i = Number(sel.dataset.seat);
+      while (l.length <= i) l.push(null);
+      l[i] = Number(sel.value) || null;
+      while (l.length && !l[l.length - 1]) l.pop();
+      plan[open][sel.dataset.at] = l; draw();
+    }));
+    box.querySelector('#iv-need')?.addEventListener('change', (e) => { if (e.target.value) setNeed(Number(e.target.value)); });
+    box.querySelectorAll('[data-need]').forEach((sel) => sel.addEventListener('change', () => setNeed(Number(sel.value), ateliers.find((a) => String(a.id) === sel.dataset.need))));
     box.querySelector('#iv-auto')?.addEventListener('click', () => { auto(open); draw(); toast('Ateliers complétés. Vérifie, puis enregistre.'); });
     box.querySelector('#iv-clear')?.addEventListener('click', () => { plan[open] = {}; draw(); });
     box.querySelector('#iv-save')?.addEventListener('click', async () => { try { await save(open); toast('Créneau enregistré'); draw(); } catch (err) { toast(err.message, 'error'); } });
