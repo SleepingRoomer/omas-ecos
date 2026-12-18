@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jpSteps, whenLabel } from '../public/js/jp-shared.js';
+import { jpSteps, whenLabel, atelierNeed, atelierTeam, editTeam } from '../public/js/jp-shared.js';
 
 const ateliers = [{ code: 'P1', status: 'validee' }, { code: 'P2', status: 'relecture' }];
 const slot = (animators = {}) => ({ id: 1, animators });
@@ -115,4 +115,25 @@ test('vue d\'ensemble : l\'étape Bénévoles n\'apparaît que si des postes son
   assert.equal(st.state, 'todo');
   assert.match(st.detail, /1 bénévole inscrit\. 1 poste à pourvoir sur 2\./);
   assert.equal(r.steps.findIndex((s) => s.key === 'benevoles'), r.steps.findIndex((s) => s.key === 'intervenants') + 1);
+});
+
+test('intervenants : deux par atelier, les places se comptent une par une', () => {
+  const two = ateliers.map((a) => ({ ...a, intervenants: 2 }));
+  const r = jpSteps({ jp: {}, plan: { ateliers: two, slots: [slot({ P1: 'Ana Roy, Dr Petit', P2: 'Léo Blanc', _ids: { P1: [4], P2: 5 } })] }, intervenants: 3 });
+  assert.equal(r.counts.seats, 4);
+  assert.equal(r.counts.filled, 3);
+  const trop = jpSteps({ jp: {}, plan: { ateliers, slots: [slot({ P1: 'A, B, C', _ids: {} })] } });
+  assert.equal(trop.counts.filled, 1); // au-delà du nombre voulu, rien ne comble l'atelier voisin
+});
+
+test('nombre d\'intervenants : un par défaut, quatre au plus', () => {
+  assert.deepEqual([undefined, null, 0, '2', 9, 'x'].map((intervenants) => atelierNeed({ intervenants })), [1, 1, 1, 2, 4, 1]);
+});
+
+test('équipe d\'un atelier : ancien format lu, lien gardé quand on ajoute un nom à la main', () => {
+  assert.deepEqual(atelierTeam({ P1: 'Ana Roy', _ids: { P1: 4 } }, 'P1'), { ids: [4], names: ['Ana Roy'], free: [] });
+  const plus = editTeam({ P1: 'Ana Roy', _ids: { P1: 4 } }, 'P1', 'Dr Petit et Ana Roy');
+  assert.equal(plus.P1, 'Ana Roy, Dr Petit');
+  assert.deepEqual(plus._ids, { P1: [4] });
+  assert.deepEqual(editTeam(plus, 'P1', 'Dr Petit')._ids, {});
 });

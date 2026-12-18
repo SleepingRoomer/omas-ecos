@@ -1,6 +1,6 @@
 import { api, esc, nl, toast, fmt, frDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
-import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, jpSteps, whenLabel, parisToday } from './jp-shared.js';
+import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, jpSteps, atelierNeed, atelierTeam, editTeam, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
 
 const link = (code) => `${location.origin}/#/?role=etudiant&code=${code}`;
@@ -253,7 +253,7 @@ async function planningTab(box, jp) {
       <h3>Rotation</h3>${rotationTable(P, s)}
       <h3>Animateurs</h3>
       <div class="grid cols-4" style="gap:8px">${P.ateliers.map((a) => `<div><label class="row" style="gap:10px;margin:6px 0;flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'sm')}${esc(a.title || '')}</label>
-        <input type="text" data-anim="${esc(a.code)}" data-slot="${s.id}" value="${esc(s.animators[a.code] || '')}" placeholder="Nom de l'animateur" aria-label="Animateur ${esc(a.code)}"></div>`).join('')}</div>
+        <input type="text" data-anim="${esc(a.code)}" data-slot="${s.id}" value="${esc(s.animators[a.code] || '')}" placeholder="${atelierNeed(a) > 1 ? `${atelierNeed(a)} noms, séparés par une virgule` : 'Nom de l\'animateur'}" aria-label="${atelierNeed(a) > 1 ? 'Animateurs' : 'Animateur'} ${esc(a.code)}"></div>`).join('')}</div>
       <details style="margin-top:14px"><summary style="cursor:pointer"><strong>Composition des groupes</strong></summary>
         <div class="grid cols-4" style="margin-top:10px">${s.groups.map((g) => `<div><strong>Groupe ${g.group}</strong> <span class="faint">(${g.members.length})</span>
           <ul class="small" style="margin:4px 0 0;padding-left:18px">${g.members.map((m) => `<li>${esc(m)}</li>`).join('') || '<li class="faint">vide</li>'}</ul></div>`).join('')}</div></details>
@@ -263,12 +263,15 @@ async function planningTab(box, jp) {
   });
   box.querySelectorAll('[data-anim]').forEach((i) => i.addEventListener('change', async () => {
     const s = P.slots.find((x) => String(x.id) === i.dataset.slot);
-    s.animators[i.dataset.anim] = i.value.trim();
-    if (s.animators._ids) delete s.animators._ids[i.dataset.anim]; // saisi à la main : ce n'est plus un intervenant inscrit
+    s.animators = editTeam(s.animators, i.dataset.anim, i.value); // un nom saisi à la main n'est plus lié à un inscrit
+    i.value = s.animators[i.dataset.anim];
     await api(`/slots/${s.id}`, { method: 'PATCH', body: { animators: s.animators } });
     toast('Animateur enregistré');
   }));
 }
+
+// les noms, puis des pointillés pour chaque place encore vide
+const teamLine = (a, s) => { const { names } = atelierTeam(s.animators, a.code); return [...names, ...Array(Math.max(0, atelierNeed(a) - names.length)).fill('…………')].join(', '); };
 
 async function printPlanning(app, jp) {
   const P = await api(`/jp/${jp.id}/plan`);
@@ -279,7 +282,7 @@ async function printPlanning(app, jp) {
       <div class="print-head"><span>${esc(jp.name)}</span><span>${frDate(s.day)}, ${hm(s.start_time)} à ${hm(s.end)}, convocation ${hm(s.convocation)}</span></div>
       <table class="paper-grid" style="width:100%"><thead><tr><th>Horaire</th>${s.groups.map((g) => `<th>Groupe ${g.group}</th>`).join('')}</tr></thead><tbody>
       ${s.turns.map((t) => `<tr><td><strong>${hm(t.start)}</strong> à ${hm(t.end)}</td>${t.by_group.map((ai) => `<td>${esc(P.ateliers[ai]?.emoji || '')} <strong>${esc(atelierNo(P.ateliers[ai]?.code))}</strong> ${esc(P.ateliers[ai]?.title || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>
-      <h2>Animateurs</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')} : ${esc(s.animators[a.code] || '…………')}`).join('<br>')}</p>
+      <h2>Animateurs</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')} : ${esc(teamLine(a, s))}`).join('<br>')}</p>
       <h2>Groupes</h2><table class="paper-grid" style="width:100%"><tr>${s.groups.map((g) => `<td style="vertical-align:top"><strong>Groupe ${g.group}</strong><br>${g.members.map(esc).join('<br>')}</td>`).join('')}</tr></table>
     </div>`).join('')}`;
 }

@@ -174,6 +174,30 @@ export const JP1_DRAFTS = [
   },
 ];
 
+// ---------- intervenants d'un atelier ----------
+// Nombre voulu par atelier et par créneau, gardé dans le contenu de l'atelier (`intervenants`, 1 par défaut).
+export const MAX_INTERVENANTS = 4;
+export const atelierNeed = (a) => Math.min(MAX_INTERVENANTS, Math.max(1, Math.round(Number(a?.intervenants)) || 1));
+// Plusieurs noms dans un même champ : « Dr Martin, Dr Petit » ou « Dr Martin et Dr Petit »
+export const splitNames = (text) => String(text || '').split(/\s*[,;/&+]\s*|\s+et\s+/).map((x) => x.trim()).filter(Boolean);
+// jp_slots.animators = { <code>: "Prénom Nom, Prénom Nom", _ids: { <code>: [ids] } } : les inscrits d'abord, puis les noms
+// saisis à la main. Avant le choix du nombre, _ids gardait un seul identifiant et non une liste : les deux se lisent.
+export function atelierTeam(animators, code) {
+  const ids = [animators?._ids?.[code] ?? []].flat().map(Number).filter(Boolean);
+  const names = splitNames(animators?.[code]);
+  return { ids, names, free: names.slice(ids.length) };
+}
+// Champ modifié à la main : un inscrit dont le nom est toujours là reste lié, les autres noms sont libres.
+export function editTeam(animators, code, text) {
+  const { ids, names } = atelierTeam(animators, code);
+  const left = splitNames(text);
+  const kept = []; const keptNames = [];
+  ids.forEach((id, i) => { const at = left.indexOf(names[i]); if (at >= 0) { kept.push(id); keptNames.push(left.splice(at, 1)[0]); } });
+  const _ids = { ...(animators?._ids || {}) };
+  if (kept.length) _ids[code] = kept; else delete _ids[code];
+  return { ...animators, [code]: [...keptNames, ...left].join(', '), _ids };
+}
+
 // ---------- bénévoles d'une journée procédure ----------
 // Postes définis par les organisateurs : nom libre, nombre voulu par demi-journée. Un poste sans identifiant en reçoit un.
 export function cleanPosts(list) {
@@ -218,8 +242,8 @@ export function jpSteps({ jp, plan, participants = [], intervenants = 0, benevol
   const valid = ateliers.filter((a) => a.status === 'validee').length;
   const review = ateliers.filter((a) => a.status === 'relecture').length;
 
-  const seats = slots.length * n;
-  const filled = slots.reduce((t, s) => t + ateliers.filter((a) => s.animators?._ids?.[a.code] || String(s.animators?.[a.code] || '').trim()).length, 0);
+  const seats = slots.length * ateliers.reduce((t, a) => t + atelierNeed(a), 0);
+  const filled = slots.reduce((t, s) => t + ateliers.reduce((k, a) => { const e = atelierTeam(s.animators, a.code); return k + Math.min(atelierNeed(a), e.ids.length + e.free.length); }, 0), 0);
 
   const active = participants.filter((p) => p.status !== 'annule');
   const noSlot = active.filter((p) => !p.slot_id).length;
@@ -237,7 +261,7 @@ export function jpSteps({ jp, plan, participants = [], intervenants = 0, benevol
     { key: 'intervenants', tab: 'intervenants', title: 'Intervenants', action: seats && filled < seats ? 'Placer les intervenants' : 'Voir les intervenants',
       state: !seats ? 'wait' : filled === seats ? 'done' : 'todo',
       detail: !seats ? 'Il faut d\'abord des ateliers et des créneaux.'
-        : `${pl(intervenants, 'intervenant inscrit', 'intervenants inscrits')}. ${filled === seats ? 'Chaque atelier a son animateur sur tous les créneaux.' : `${pl(seats - filled, 'place d\'animateur à pourvoir', 'places d\'animateur à pourvoir')} sur ${seats}.`}` },
+        : `${pl(intervenants, 'intervenant inscrit', 'intervenants inscrits')}. ${filled === seats ? 'Chaque atelier a ses animateurs sur tous les créneaux.' : `${pl(seats - filled, 'place d\'animateur à pourvoir', 'places d\'animateur à pourvoir')} sur ${seats}.`}` },
     ...(bPosts.length ? [{ key: 'benevoles', tab: 'benevoles', title: 'Bénévoles', action: cover.filled < cover.seats ? 'Placer les bénévoles' : 'Voir les bénévoles',
       state: !cover.seats ? 'wait' : cover.filled === cover.seats ? 'done' : 'todo',
       detail: !cover.seats ? 'Indique combien il en faut par poste.'

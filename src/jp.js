@@ -1,5 +1,5 @@
 // Journées procédure : routes de l'API
-import { normalizeAtelier, atelierChecks, rotation, JP1_DRAFTS, JP_STATUSES } from '../public/js/jp-shared.js';
+import { normalizeAtelier, atelierNeed, atelierChecks, rotation, JP1_DRAFTS, JP_STATUSES } from '../public/js/jp-shared.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -86,7 +86,7 @@ export function registerJp(app, h) {
 
   // ---------- ateliers ----------
   const ATELIER_LIST = `SELECT a.id, a.jp_id, a.code, a.position, a.active, a.title, a.discipline, a.author_id, a.reviewer_id, a.status, a.updated_at,
-    json_extract(a.content, '$.emoji') AS emoji,
+    json_extract(a.content, '$.emoji') AS emoji, json_extract(a.content, '$.intervenants') AS intervenants,
     p.name AS author_name, r.name AS reviewer_name, j.name AS jp_name,
     (SELECT COUNT(*) FROM jp_reviews x WHERE x.atelier_id = a.id AND x.action = 'comment') AS n_comments
     FROM jp_ateliers a JOIN jp_days j ON j.id = a.jp_id
@@ -154,7 +154,10 @@ export function registerJp(app, h) {
     if (!a) throw httpError(404, 'Atelier introuvable');
     if (!rightsOf(c.get('session'), a).editable) throw httpError(403, 'Atelier non modifiable à cette étape');
     const b = await c.req.json();
-    const content = normalizeAtelier(b.content);
+    // le nombre d'intervenants se règle dans l'onglet Intervenants : la fiche ne le change jamais
+    const { intervenants: _, ...fiche } = b.content || {};
+    const need = parse(a.content, {}).intervenants;
+    const content = normalizeAtelier(need ? { ...fiche, intervenants: need } : fiche);
     await run(db, "UPDATE jp_ateliers SET content = ?, title = ?, discipline = ?, updated_at = datetime('now') WHERE id = ?",
       JSON.stringify(content), b.title ?? a.title, b.discipline ?? a.discipline, a.id);
     return c.json({ ok: true, checks: atelierChecks({ ...a, title: b.title ?? a.title }, content) });
@@ -311,7 +314,7 @@ export function registerJp(app, h) {
       fixe: a.content.materiel.filter((m) => m.article).map((m) => ({ article: m.article, qte: (Number(m.qte) || 0) * a.content.postes })),
       conso: a.content.consommables.filter((m) => m.article).map((m) => ({ article: m.article, par_etudiant: Number(m.qte) || 0, qte: Math.ceil((Number(m.qte) || 0) * total * 1.2) })),
     }));
-    return { jp, ateliers: ateliers.map(({ content, ...a }) => ({ ...a, emoji: content.emoji })), slots: out, material, participants: total };
+    return { jp, ateliers: ateliers.map(({ content, ...a }) => ({ ...a, emoji: content.emoji, intervenants: atelierNeed(content) })), slots: out, material, participants: total };
   }
 
   app.get('/jp/:id/plan', need('admin'), async (c) => c.json(await plan(c.env.DB, c.req.param('id'))));
