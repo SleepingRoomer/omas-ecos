@@ -50,19 +50,45 @@ export function atelierChecks(a, c) {
   return out;
 }
 
-// Rotation : le groupe g (1..n) commence à l'atelier g, puis avance d'un atelier à chaque tour
-export function rotation(nAteliers, startTime, minutes, transition) {
-  const [h, m] = String(startTime || '09:00').split(':').map(Number);
-  const t0 = h * 60 + m;
-  const fmtT = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-  const turns = [];
+// Heure tapée à la main : « 14 », « 14h », « 14 h 30 », « 14:00 »… rendue en HH:MM, ou null si elle est illisible
+export function parseTime(v) {
+  const m = /^(\d{1,2})\s*(?:[:hH.]\s*(\d{2})?)?$/.exec(String(v ?? '').trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2] || 0) > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2] || '00'}`;
+}
+// Créneaux lus en base : heures remises en HH:MM (d'anciennes saisies comme « 14h » ont pu passer), puis ordre chronologique
+export const tidySlots = (slots) => slots.map((s) => ({ ...s, start_time: parseTime(s.start_time) || s.start_time }))
+  .sort((a, b) => `${a.day} ${a.start_time}`.localeCompare(`${b.day} ${b.start_time}`));
+
+// Pauses d'une journée (prière ou autre) : [{ label, time: 'HH:MM', minutes }], dans l'ordre de la journée
+export const cleanBreaks = (list) => (Array.isArray(list) ? list : [])
+  .map((b) => ({ label: String(b?.label || '').trim().slice(0, 40) || 'Pause prière', time: parseTime(b?.time), minutes: Math.min(60, Math.max(5, Math.round(Number(b?.minutes)) || 15)) }))
+  .filter((b) => b.time).sort((a, b) => a.time.localeCompare(b.time)).slice(0, 6);
+
+// Rotation : le groupe g (1..n) commence à l'atelier g, puis avance d'un atelier à chaque tour.
+// Une pause ne coupe jamais un atelier et ne commence jamais avant son heure : elle tombe à la fin du tour en cours,
+// pour tous les groupes à la fois, et décale la suite. Hors du créneau, elle est ignorée.
+export function rotation(nAteliers, startTime, minutes, transition, breaks = []) {
+  const toMin = (t) => { const [h, m] = (parseTime(t) || '').split(':').map(Number); return h * 60 + m; };
+  const fmtT = (t) => (Number.isFinite(t) ? `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` : '--:--');
+  const t0 = toMin(startTime || '09:00');
+  const waiting = cleanBreaks(breaks).map((b) => ({ ...b, t: toMin(b.time) })).filter((b) => b.t > t0);
+  const turns = []; const pauses = [];
+  let end = t0;
   for (let r = 0; r < nAteliers; r++) {
-    const start = t0 + r * (minutes + transition);
-    turns.push({ turn: r + 1, start: fmtT(start), end: fmtT(start + minutes) });
+    let start = r ? end + transition : t0;
+    while (r && waiting.length && waiting[0].t <= start) {
+      const b = waiting.shift();
+      const from = Math.max(end, b.t);
+      end = from + b.minutes;
+      start = Math.max(start, end);
+      pauses.push({ label: b.label, after: r, start: fmtT(from), end: fmtT(end) });
+    }
+    end = start + minutes;
+    turns.push({ turn: r + 1, start: fmtT(start), end: fmtT(end) });
   }
   const atelierOf = (group, turn) => ((group - 1 + turn - 1) % nAteliers); // index 0..n-1
-  const end = fmtT(t0 + nAteliers * minutes + (nAteliers - 1) * transition);
-  return { turns, atelierOf, end, convocation: fmtT(Math.max(0, t0 - 15)) };
+  return { turns, pauses, atelierOf, end: fmtT(end), convocation: fmtT(Math.max(0, t0 - 15)) };
 }
 
 // Brouillons des ateliers de la JP1 : à relire et valider par les animateurs

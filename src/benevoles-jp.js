@@ -3,7 +3,7 @@
 // Chacun s'inscrit par un lien public (ses demi-journées, les postes qui lui plaisent) ; les organisateurs le placent ensuite
 // sur un poste par créneau. Le placement est gardé sur la ligne du bénévole : assign = { <id du créneau>: <id du poste> }.
 import { layout, sendMails } from './mail.js';
-import { cleanPosts } from '../public/js/jp-shared.js';
+import { cleanPosts, tidySlots } from '../public/js/jp-shared.js';
 
 const half = (t) => (String(t || '') < '12:00' ? 'matin' : 'après-midi');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -18,7 +18,7 @@ export function registerJpBenevoles(app, h) {
     const jp = await one(db, 'SELECT * FROM jp_days WHERE id = ?', id);
     if (!jp) throw httpError(404, 'Journée introuvable');
     const slots = await all(db, 'SELECT id, day, start_time FROM jp_slots WHERE jp_id = ? ORDER BY day, start_time', jp.id);
-    return { jp, slots: slots.map((s) => ({ ...s, half: half(s.start_time) })), posts: cleanPosts(parse(jp.benevole_posts, [])) };
+    return { jp, slots: tidySlots(slots).map((s) => ({ ...s, half: half(s.start_time) })), posts: cleanPosts(parse(jp.benevole_posts, [])) };
   }
   const row = (r) => ({ ...r, slots: parse(r.slots, []), posts: parse(r.posts, []), assign: parse(r.assign, {}) });
 

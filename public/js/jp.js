@@ -198,7 +198,13 @@ async function inscritsTab(box, jp) {
   drawRows();
   box.querySelector('#jq').addEventListener('input', (e) => drawRows(e.target.value));
   const reload = () => inscritsTab(box, jp);
-  box.querySelectorAll('[data-sf]').forEach((i) => i.addEventListener('change', async () => { await api(`/slots/${i.closest('tr').dataset.slot}`, { method: 'PATCH', body: { [i.dataset.sf]: i.value } }); toast('Créneau modifié'); }));
+  box.querySelectorAll('[data-sf]').forEach((i) => i.addEventListener('change', async () => {
+    try {
+      const r = await api(`/slots/${i.closest('tr').dataset.slot}`, { method: 'PATCH', body: { [i.dataset.sf]: i.value } });
+      if (r.start_time) i.value = r.start_time;
+      i.defaultValue = i.value; toast('Créneau modifié');
+    } catch (err) { i.value = i.defaultValue; toast(err.message, 'error'); }
+  }));
   box.querySelectorAll('[data-delslot]').forEach((b) => b.addEventListener('click', async () => { if (!confirmBox('Supprimer ce créneau ? Ses inscrits devront être replacés.')) return; await api(`/slots/${b.closest('tr').dataset.slot}`, { method: 'DELETE' }); reload(); }));
   box.querySelector('#addslot').addEventListener('click', async () => { try { await api(`/jp/${jp.id}/slots`, { method: 'POST', body: { day: box.querySelector('#nday').value, start_time: box.querySelector('#ntime').value } }); reload(); } catch (err) { toast(err.message, 'error'); } });
   box.querySelector('#mv')?.addEventListener('click', async () => {
@@ -231,10 +237,27 @@ async function inscritsTab(box, jp) {
   box.querySelector('#jpaste').addEventListener('input', (e) => { if (e.target.value.trim()) onText(e.target.value); });
 }
 
+const pausesAfter = (pauses, turn) => (pauses || []).filter((b) => b.after === turn);
+
+// réglage des pauses de la journée, en haut de Groupes et rotations
+const breakRow = (b = {}) => `<div class="row" data-break style="margin:0 0 8px">
+  <input type="text" data-b="label" value="${esc(b.label ?? 'Pause prière')}" maxlength="40" style="max-width:220px" aria-label="Nom de la pause">
+  <span>à partir de</span><input type="text" data-b="time" value="${esc(b.time || '')}" placeholder="14:40" style="max-width:90px" aria-label="Heure de la pause">
+  <span>pendant</span><input type="number" data-b="minutes" min="5" max="60" value="${esc(b.minutes || 15)}" style="max-width:80px" aria-label="Durée de la pause en minutes"><span>min</span>
+  <button type="button" class="small quiet" data-bdel>Retirer</button></div>`;
+function breaksPanel(P) {
+  const unused = P.breaks.filter((b) => !P.slots.some((s) => s.start_time < b.time && s.turns.some((t) => t.start >= b.time)));
+  return `<div class="panel"><h2 style="margin-top:0">Pauses prière</h2>
+    <p class="small muted">Indique l'heure à partir de laquelle la prière peut se faire. La pause commence à la fin de l'atelier en cours, pour tous les groupes, et décale la suite. Elle vaut pour tous les jours de la session.</p>
+    <div id="breaks">${P.breaks.map(breakRow).join('')}</div>
+    ${unused.length ? `<p class="alert warn">${unused.map((b) => `${esc(b.label)} (${hm(b.time)})`).join(', ')} : en dehors des créneaux ou pendant le dernier atelier, donc sans effet sur la rotation.</p>` : ''}
+    <div class="row"><button type="button" class="small" id="badd">Ajouter une pause</button><button type="button" class="small primary" id="bsave">Enregistrer les pauses</button></div></div>`;
+}
+
 function rotationTable(P, s) {
   return `<div class="table-wrap"><table class="rot"><thead><tr><th>Horaire</th>${s.groups.map((g) => `<th class="num">Groupe ${g.group}</th>`).join('')}</tr></thead><tbody>
     ${s.turns.map((t) => `<tr><td class="num"><strong>${hm(t.start)}</strong><span class="faint"> à ${hm(t.end)}</span></td>
-      ${t.by_group.map((ai) => `<td class="num">${atelierPlate(P.ateliers[ai]?.code || '?', P.ateliers[ai]?.emoji)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      ${t.by_group.map((ai) => `<td class="num">${atelierPlate(P.ateliers[ai]?.code || '?', P.ateliers[ai]?.emoji)}</td>`).join('')}</tr>${pausesAfter(s.pauses, t.turn).map((b) => `<tr class="g-break"><td class="num"><strong>${hm(b.start)}</strong> à ${hm(b.end)}</td><td colspan="${s.groups.length}">${esc(b.label)}, tous les groupes</td></tr>`).join('')}`).join('')}</tbody></table></div>`;
 }
 
 async function planningTab(box, jp) {
@@ -246,6 +269,7 @@ async function planningTab(box, jp) {
       <a class="btn" href="#/admin/jp/${jp.id}/imprimer" target="_blank">Imprimer les plannings</a>
       <span class="small muted">${P.ateliers.length} groupes par créneau, répartis par ordre alphabétique et à effectifs égaux.</span></div>
     <div class="panel" style="padding:14px 18px"><div class="tags">${P.ateliers.map((a) => `<span class="row" style="gap:10px;flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'sm')}${esc(a.title || '')}</span>`).join('')}</div></div>
+    ${breaksPanel(P)}
     ${P.slots.map((s) => `<section class="panel">
       <div class="row between"><h2 style="margin:0">${frDate(s.day)}, ${hm(s.start_time)} à ${hm(s.end)}</h2>
         <span class="muted">Convocation à ${hm(s.convocation)}, ${s.groups.reduce((a, g) => a + g.members.length, 0)} inscrits</span></div>
@@ -260,6 +284,13 @@ async function planningTab(box, jp) {
     </section>`).join('') || '<p class="alert info">Aucun créneau. Ajoute-les dans l\'onglet Inscrits et créneaux.</p>'}`;
   box.querySelector('#form').addEventListener('click', async () => {
     try { await api(`/jp/${jp.id}/groups`, { method: 'POST' }); toast('Groupes formés'); planningTab(box, jp); } catch (err) { toast(err.message, 'error'); }
+  });
+  const list = box.querySelector('#breaks');
+  list.addEventListener('click', (e) => { if (e.target.closest('[data-bdel]')) e.target.closest('[data-break]').remove(); });
+  box.querySelector('#badd').addEventListener('click', () => { list.insertAdjacentHTML('beforeend', breakRow()); list.lastElementChild.querySelector('[data-b="time"]').focus(); });
+  box.querySelector('#bsave').addEventListener('click', async () => {
+    const breaks = [...list.querySelectorAll('[data-break]')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-b]')].map((i) => [i.dataset.b, i.value])));
+    try { await api(`/jp/${jp.id}/breaks`, { method: 'PUT', body: { breaks } }); toast('Pauses enregistrées'); planningTab(box, jp); } catch (err) { toast(err.message, 'error'); }
   });
   box.querySelectorAll('[data-anim]').forEach((i) => i.addEventListener('change', async () => {
     const s = P.slots.find((x) => String(x.id) === i.dataset.slot);
@@ -281,7 +312,7 @@ async function printPlanning(app, jp) {
     ${P.slots.map((s) => `<div class="sheet landscape">
       <div class="print-head"><span>${esc(jp.name)}</span><span>${frDate(s.day)}, ${hm(s.start_time)} à ${hm(s.end)}, convocation ${hm(s.convocation)}</span></div>
       <table class="paper-grid" style="width:100%"><thead><tr><th>Horaire</th>${s.groups.map((g) => `<th>Groupe ${g.group}</th>`).join('')}</tr></thead><tbody>
-      ${s.turns.map((t) => `<tr><td><strong>${hm(t.start)}</strong> à ${hm(t.end)}</td>${t.by_group.map((ai) => `<td>${esc(P.ateliers[ai]?.emoji || '')} <strong>${esc(atelierNo(P.ateliers[ai]?.code))}</strong> ${esc(P.ateliers[ai]?.title || '')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      ${s.turns.map((t) => `<tr><td><strong>${hm(t.start)}</strong> à ${hm(t.end)}</td>${t.by_group.map((ai) => `<td>${esc(P.ateliers[ai]?.emoji || '')} <strong>${esc(atelierNo(P.ateliers[ai]?.code))}</strong> ${esc(P.ateliers[ai]?.title || '')}</td>`).join('')}</tr>${pausesAfter(s.pauses, t.turn).map((b) => `<tr><td><strong>${hm(b.start)}</strong> à ${hm(b.end)}</td><td colspan="${s.groups.length}" style="text-align:center"><em>${esc(b.label)}</em></td></tr>`).join('')}`).join('')}</tbody></table>
       <h2>Animateurs</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')} : ${esc(teamLine(a, s))}`).join('<br>')}</p>
       <h2>Groupes</h2><table class="paper-grid" style="width:100%"><tr>${s.groups.map((g) => `<td style="vertical-align:top"><strong>Groupe ${g.group}</strong><br>${g.members.map(esc).join('<br>')}</td>`).join('')}</tr></table>
     </div>`).join('')}`;
@@ -514,9 +545,9 @@ export async function participantView(app) {
       : '<div class="panel"><p>Ton créneau n\'est pas encore fixé. Tu le verras ici dès que les organisateurs l\'auront attribué.</p></div>'}
     ${R.parcours ? `<h2>Ton parcours</h2>
       <p class="small muted">Chaque atelier dure ${R.jp.atelier_minutes} minutes. Entre deux ateliers, tu as quelques minutes pour changer de salle.</p>
-      ${R.parcours.map((t) => `<div class="st-res" style="margin:8px 0"><div style="display:grid;grid-template-columns:90px auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px">
+      ${R.parcours.map((t, i) => `<div class="st-res" style="margin:8px 0"><div style="display:grid;grid-template-columns:90px auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px">
         <span class="num"><strong>${hm(t.start)}</strong><br><span class="faint small">à ${hm(t.end)}</span></span>${atelierPlate(t.code, t.emoji, 'lg')}
-        <span class="what"><strong>${esc(t.title || '')}</strong>${t.discipline ? `<span>${disc(t.discipline)}</span>` : ''}</span></div></div>`).join('')}` : ''}
+        <span class="what"><strong>${esc(t.title || '')}</strong>${t.discipline ? `<span>${disc(t.discipline)}</span>` : ''}</span></div></div>${pausesAfter(R.pauses, i + 1).map((b) => `<p class="alert info" style="margin:8px 0"><strong>${hm(b.start)} à ${hm(b.end)}</strong> : ${esc(b.label)}</p>`).join('')}`).join('')}` : ''}
     <h2>${R.jp.keypoints_published ? 'Les points clés de chaque atelier' : 'Les ateliers'}</h2>
     ${R.ateliers.map((a) => `<details class="st-res" ${R.jp.keypoints_published ? '' : ''}><summary>${atelierPlate(a.code, a.emoji, 'lg')}<span class="what"><strong>${esc(a.title || '')}</strong>${a.discipline ? `<span>${disc(a.discipline)}</span>` : ''}</span><span></span></summary>
       <div class="body"><p>${nl(a.objectif)}</p>
