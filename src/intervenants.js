@@ -3,7 +3,7 @@
 // sur un atelier par créneau (onglet Intervenants). L'affectation est gardée dans jp_slots.animators :
 // { <code de l'atelier>: "Prénom Nom, Prénom Nom", _ids: { <code>: [ids des intervenants] } }, lu par atelierTeam (jp-shared.js).
 import { layout, sendMails } from './mail.js';
-import { atelierNeed, atelierTeam } from '../public/js/jp-shared.js';
+import { atelierNeed, atelierTeam, tidySlots } from '../public/js/jp-shared.js';
 
 // 5e et 6e années d'internat : docteur junior (DJ1, DJ2). « Autre » est précisé à la main dans le formulaire.
 export const INTERVENANT_STATUS = ['1re année d\'internat', '2e année d\'internat', '3e année d\'internat', '4e année d\'internat', 'Docteur junior (DJ1, 5e année)', 'Docteur junior (DJ2, 6e année)', 'CCA / Assistant'];
@@ -22,7 +22,7 @@ export function registerIntervenants(app, h) {
       all(db, 'SELECT id, day, start_time, animators FROM jp_slots WHERE jp_id = ? ORDER BY day, start_time', jp.id),
       all(db, "SELECT code, title, position, json_extract(content, '$.emoji') AS emoji FROM jp_ateliers WHERE jp_id = ? AND active = 1 ORDER BY position, code", jp.id),
     ]);
-    return { jp, slots: slots.map((s) => ({ id: s.id, day: s.day, start_time: s.start_time, half: half(s.start_time), animators: parse(s.animators, {}) })), ateliers };
+    return { jp, slots: tidySlots(slots).map((s) => ({ id: s.id, day: s.day, start_time: s.start_time, half: half(s.start_time), animators: parse(s.animators, {}) })), ateliers };
   }
 
   // ---------- public ----------

@@ -1,5 +1,5 @@
 // Journées procédure : routes de l'API
-import { normalizeAtelier, atelierNeed, atelierChecks, rotation, JP1_DRAFTS, JP_STATUSES } from '../public/js/jp-shared.js';
+import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES } from '../public/js/jp-shared.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -9,6 +9,9 @@ export function registerJp(app, h) {
     if (!jp) throw httpError(404, 'Journée introuvable');
     return jp;
   };
+  // pauses (prière…) d'une journée : gardées dans settings, donc sans migration
+  const breaksKey = (id) => `jp_breaks:${Number(id)}`;
+  const loadBreaks = async (db, id) => cleanBreaks(parse((await one(db, 'SELECT value FROM settings WHERE key = ?', breaksKey(id)))?.value, []));
 
   // ---------- journées ----------
   app.get('/jp', need('admin'), async (c) => c.json(await all(c.env.DB, `SELECT j.*,
@@ -81,6 +84,7 @@ export function registerJp(app, h) {
 
   app.delete('/jp/:id', need('admin'), async (c) => {
     await run(c.env.DB, 'DELETE FROM jp_days WHERE id = ?', c.req.param('id'));
+    await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', breaksKey(c.req.param('id')));
     return c.json({ ok: true });
   });
 
@@ -194,24 +198,29 @@ export function registerJp(app, h) {
   });
 
   // ---------- créneaux ----------
-  app.get('/jp/:id/slots', need('admin'), async (c) => c.json(await all(c.env.DB, `SELECT s.*,
+  app.get('/jp/:id/slots', need('admin'), async (c) => c.json(tidySlots(await all(c.env.DB, `SELECT s.*,
     (SELECT COUNT(*) FROM jp_participants p WHERE p.slot_id = s.id AND p.status != 'annule') AS n
-    FROM jp_slots s WHERE s.jp_id = ? ORDER BY s.day, s.start_time`, c.req.param('id'))));
+    FROM jp_slots s WHERE s.jp_id = ? ORDER BY s.day, s.start_time`, c.req.param('id')))));
 
   app.post('/jp/:id/slots', need('admin'), async (c) => {
     const b = await c.req.json();
-    if (!b.day || !/^\d\d:\d\d$/.test(b.start_time || '')) throw httpError(400, 'Jour et heure de début requis (HH:MM)');
-    const r = await run(c.env.DB, 'INSERT INTO jp_slots (jp_id, day, start_time) VALUES (?,?,?)', c.req.param('id'), b.day, b.start_time);
+    const start = parseTime(b.start_time);
+    if (!b.day || !start) throw httpError(400, 'Indique le jour et l\'heure de début, par exemple 14:00.');
+    const r = await run(c.env.DB, 'INSERT INTO jp_slots (jp_id, day, start_time) VALUES (?,?,?)', c.req.param('id'), b.day, start);
     return c.json({ id: r.meta.last_row_id });
   });
 
   app.patch('/slots/:id', need('admin'), async (c) => {
     const b = await c.req.json();
     const sets = []; const vals = [];
+    if ('start_time' in b) {
+      b.start_time = parseTime(b.start_time);
+      if (!b.start_time) throw httpError(400, 'Heure illisible : écris par exemple 14:00.');
+    }
     for (const f of ['day', 'start_time']) if (f in b) { sets.push(`${f} = ?`); vals.push(b[f]); }
     if ('animators' in b) { sets.push('animators = ?'); vals.push(JSON.stringify(b.animators || {})); }
     if (sets.length) await run(c.env.DB, `UPDATE jp_slots SET ${sets.join(', ')} WHERE id = ?`, ...vals, c.req.param('id'));
-    return c.json({ ok: true });
+    return c.json({ ok: true, start_time: b.start_time });
   });
 
   app.delete('/slots/:id', need('admin'), async (c) => {
@@ -294,16 +303,17 @@ export function registerJp(app, h) {
     const jp = await jpOr404(db, jpId);
     const ateliers = (await all(db, 'SELECT id, code, title, discipline, content, status FROM jp_ateliers WHERE jp_id = ? AND active = 1 ORDER BY position, code', jpId))
       .map((a) => ({ ...a, content: normalizeAtelier(parse(a.content, {})) }));
-    const slots = await all(db, 'SELECT * FROM jp_slots WHERE jp_id = ? ORDER BY day, start_time', jpId);
+    const slots = tidySlots(await all(db, 'SELECT * FROM jp_slots WHERE jp_id = ? ORDER BY day, start_time', jpId));
+    const breaks = await loadBreaks(db, jpId);
     const parts = await all(db, "SELECT id, last_name, first_name, slot_id, group_no FROM jp_participants WHERE jp_id = ? AND status != 'annule'", jpId);
     const n = ateliers.length;
     const out = slots.map((s) => {
-      const rot = rotation(n, s.start_time, jp.atelier_minutes, jp.transition_minutes);
+      const rot = rotation(n, s.start_time, jp.atelier_minutes, jp.transition_minutes, breaks);
       const groups = Array.from({ length: n }, (_, g) => ({
         group: g + 1,
         members: parts.filter((p) => p.slot_id === s.id && p.group_no === g + 1).map((p) => `${p.first_name} ${p.last_name}`),
       }));
-      return { ...s, animators: parse(s.animators, {}), end: rot.end, convocation: rot.convocation, turns: rot.turns.map((t) => ({
+      return { ...s, animators: parse(s.animators, {}), end: rot.end, convocation: rot.convocation, pauses: rot.pauses, turns: rot.turns.map((t) => ({
         ...t, by_group: groups.map((g) => rot.atelierOf(g.group, t.turn)),
       })), groups, unassigned: parts.filter((p) => p.slot_id === s.id && !p.group_no).length };
     });
@@ -314,10 +324,20 @@ export function registerJp(app, h) {
       fixe: a.content.materiel.filter((m) => m.article).map((m) => ({ article: m.article, qte: (Number(m.qte) || 0) * a.content.postes })),
       conso: a.content.consommables.filter((m) => m.article).map((m) => ({ article: m.article, par_etudiant: Number(m.qte) || 0, qte: Math.ceil((Number(m.qte) || 0) * total * 1.2) })),
     }));
-    return { jp, ateliers: ateliers.map(({ content, ...a }) => ({ ...a, emoji: content.emoji, intervenants: atelierNeed(content) })), slots: out, material, participants: total };
+    return { jp, breaks, ateliers: ateliers.map(({ content, ...a }) => ({ ...a, emoji: content.emoji, intervenants: atelierNeed(content) })), slots: out, material, participants: total };
   }
 
   app.get('/jp/:id/plan', need('admin'), async (c) => c.json(await plan(c.env.DB, c.req.param('id'))));
+
+  app.put('/jp/:id/breaks', need('admin'), async (c) => {
+    const jp = await jpOr404(c.env.DB, c.req.param('id'));
+    const list = (await c.req.json()).breaks;
+    if (!Array.isArray(list)) throw httpError(400, 'Liste de pauses attendue');
+    if (list.some((b) => !parseTime(b?.time))) throw httpError(400, 'Heure de pause illisible : écris par exemple 14:40.');
+    const breaks = cleanBreaks(list);
+    await run(c.env.DB, 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', breaksKey(jp.id), JSON.stringify(breaks));
+    return c.json({ breaks });
+  });
 
   // ---------- espace participant ----------
   app.get('/me/journee', need('participant'), async (c) => {
@@ -334,6 +354,7 @@ export function registerJp(app, h) {
       jp: { name: P.jp.name, keypoints_published: !!P.jp.keypoints_published, atelier_minutes: P.jp.atelier_minutes },
       slot: slot ? { day: slot.day, start_time: slot.start_time, end: slot.end, convocation: slot.convocation } : null,
       parcours: showPlan ? slot.turns.map((t) => { const a = full[t.by_group[p.group_no - 1]]; return { start: t.start, end: t.end, code: a.code, emoji: a.content.emoji, title: a.title, discipline: a.discipline }; }) : null,
+      pauses: showPlan ? slot.pauses : [],
       ateliers: full.map((a) => ({ code: a.code, emoji: a.content.emoji, title: a.title, discipline: a.discipline, objectif: a.content.objectif,
         ...(P.jp.keypoints_published ? { points_cles: a.content.points_cles, grille: a.content.grille.filter(Boolean), references: a.content.references } : {}) })),
     });
