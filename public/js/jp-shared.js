@@ -213,16 +213,6 @@ export function atelierTeam(animators, code) {
   const names = splitNames(animators?.[code]);
   return { ids, names, free: names.slice(ids.length) };
 }
-// Champ modifié à la main : un inscrit dont le nom est toujours là reste lié, les autres noms sont libres.
-export function editTeam(animators, code, text) {
-  const { ids, names } = atelierTeam(animators, code);
-  const left = splitNames(text);
-  const kept = []; const keptNames = [];
-  ids.forEach((id, i) => { const at = left.indexOf(names[i]); if (at >= 0) { kept.push(id); keptNames.push(left.splice(at, 1)[0]); } });
-  const _ids = { ...(animators?._ids || {}) };
-  if (kept.length) _ids[code] = kept; else delete _ids[code];
-  return { ...animators, [code]: [...keptNames, ...left].join(', '), _ids };
-}
 
 // ---------- bénévoles d'une journée procédure ----------
 // Postes définis par les organisateurs : nom libre, nombre voulu par demi-journée. Un poste sans identifiant en reçoit un.

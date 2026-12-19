@@ -1,6 +1,6 @@
 import { api, esc, nl, toast, fmt, frDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
-import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, jpSteps, atelierNeed, atelierTeam, editTeam, whenLabel, parisToday } from './jp-shared.js';
+import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, jpSteps, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
 
 const link = (code) => `${location.origin}/#/?role=etudiant&code=${code}`;
@@ -260,6 +260,14 @@ function rotationTable(P, s) {
       ${t.by_group.map((ai) => `<td class="num">${atelierPlate(P.ateliers[ai]?.code || '?', P.ateliers[ai]?.emoji)}</td>`).join('')}</tr>${pausesAfter(s.pauses, t.turn).map((b) => `<tr class="g-break"><td class="num"><strong>${hm(b.start)}</strong> à ${hm(b.end)}</td><td colspan="${s.groups.length}">${esc(b.label)}, tous les groupes</td></tr>`).join('')}`).join('')}</tbody></table></div>`;
 }
 
+// les intervenants placés dans l'onglet Intervenants, en lecture seule, puis les places encore vides
+function teamList(a, s) {
+  const { ids, names } = atelierTeam(s.animators, a.code);
+  const empty = Math.max(0, atelierNeed(a) - names.length);
+  return names.map((n, i) => `<div><strong>${esc(n)}</strong>${i >= ids.length ? ' <span class="small faint">(saisi à la main)</span>' : ''}</div>`).join('')
+    + (empty ? `<div class="faint">${empty > 1 ? `${empty} places à pourvoir` : 'Place à pourvoir'}</div>` : '');
+}
+
 async function planningTab(box, jp) {
   const P = await api(`/jp/${jp.id}/plan`);
   const missing = P.slots.reduce((a, s) => a + s.unassigned, 0);
@@ -275,9 +283,9 @@ async function planningTab(box, jp) {
         <span class="muted">Convocation à ${hm(s.convocation)}, ${s.groups.reduce((a, g) => a + g.members.length, 0)} inscrits</span></div>
       ${s.unassigned ? `<p class="alert warn">${s.unassigned} inscrits de ce créneau n'ont pas encore de groupe.</p>` : ''}
       <h3>Rotation</h3>${rotationTable(P, s)}
-      <h3>Animateurs</h3>
-      <div class="grid cols-4" style="gap:8px">${P.ateliers.map((a) => `<div><label class="row" style="gap:10px;margin:6px 0;flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'sm')}${esc(a.title || '')}</label>
-        <input type="text" data-anim="${esc(a.code)}" data-slot="${s.id}" value="${esc(s.animators[a.code] || '')}" placeholder="${atelierNeed(a) > 1 ? `${atelierNeed(a)} noms, séparés par une virgule` : 'Nom de l\'animateur'}" aria-label="${atelierNeed(a) > 1 ? 'Animateurs' : 'Animateur'} ${esc(a.code)}"></div>`).join('')}</div>
+      <div class="row between" style="margin-top:14px"><h3 style="margin:0">Intervenants</h3><a class="small" href="#/admin/jp/${jp.id}/intervenants">Placer ou modifier dans l'onglet Intervenants</a></div>
+      <div class="grid cols-4" style="gap:12px;margin-top:8px">${P.ateliers.map((a) => `<div class="row" style="gap:10px;flex-wrap:nowrap;align-items:flex-start">${atelierPlate(a.code, a.emoji, 'sm')}
+        <div><div class="small muted">${esc(a.title || '')}</div>${teamList(a, s)}</div></div>`).join('')}</div>
       <details style="margin-top:14px"><summary style="cursor:pointer"><strong>Composition des groupes</strong></summary>
         <div class="grid cols-4" style="margin-top:10px">${s.groups.map((g) => `<div><strong>Groupe ${g.group}</strong> <span class="faint">(${g.members.length})</span>
           <ul class="small" style="margin:4px 0 0;padding-left:18px">${g.members.map((m) => `<li>${esc(m)}</li>`).join('') || '<li class="faint">vide</li>'}</ul></div>`).join('')}</div></details>
@@ -292,13 +300,6 @@ async function planningTab(box, jp) {
     const breaks = [...list.querySelectorAll('[data-break]')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-b]')].map((i) => [i.dataset.b, i.value])));
     try { await api(`/jp/${jp.id}/breaks`, { method: 'PUT', body: { breaks } }); toast('Pauses enregistrées'); planningTab(box, jp); } catch (err) { toast(err.message, 'error'); }
   });
-  box.querySelectorAll('[data-anim]').forEach((i) => i.addEventListener('change', async () => {
-    const s = P.slots.find((x) => String(x.id) === i.dataset.slot);
-    s.animators = editTeam(s.animators, i.dataset.anim, i.value); // un nom saisi à la main n'est plus lié à un inscrit
-    i.value = s.animators[i.dataset.anim];
-    await api(`/slots/${s.id}`, { method: 'PATCH', body: { animators: s.animators } });
-    toast('Animateur enregistré');
-  }));
 }
 
 // les noms, puis des pointillés pour chaque place encore vide
@@ -308,12 +309,12 @@ async function printPlanning(app, jp) {
   const P = await api(`/jp/${jp.id}/plan`);
   setTitle(`Plannings, ${jp.name}`);
   app.innerHTML = `<div class="row no-print" style="margin-bottom:10px"><button class="primary" data-print>Imprimer</button>
-    <span class="small muted">Une page par créneau : la rotation, les animateurs et les groupes.</span></div>
+    <span class="small muted">Une page par créneau : la rotation, les intervenants et les groupes.</span></div>
     ${P.slots.map((s) => `<div class="sheet landscape">
       <div class="print-head"><span>${esc(jp.name)}</span><span>${frDate(s.day)}, ${hm(s.start_time)} à ${hm(s.end)}, convocation ${hm(s.convocation)}</span></div>
       <table class="paper-grid" style="width:100%"><thead><tr><th>Horaire</th>${s.groups.map((g) => `<th>Groupe ${g.group}</th>`).join('')}</tr></thead><tbody>
       ${s.turns.map((t) => `<tr><td><strong>${hm(t.start)}</strong> à ${hm(t.end)}</td>${t.by_group.map((ai) => `<td>${esc(P.ateliers[ai]?.emoji || '')} <strong>${esc(atelierNo(P.ateliers[ai]?.code))}</strong> ${esc(P.ateliers[ai]?.title || '')}</td>`).join('')}</tr>${pausesAfter(s.pauses, t.turn).map((b) => `<tr><td><strong>${hm(b.start)}</strong> à ${hm(b.end)}</td><td colspan="${s.groups.length}" style="text-align:center"><em>${esc(b.label)}</em></td></tr>`).join('')}`).join('')}</tbody></table>
-      <h2>Animateurs</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')} : ${esc(teamLine(a, s))}`).join('<br>')}</p>
+      <h2>Intervenants</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')} : ${esc(teamLine(a, s))}`).join('<br>')}</p>
       <h2>Groupes</h2><table class="paper-grid" style="width:100%"><tr>${s.groups.map((g) => `<td style="vertical-align:top"><strong>Groupe ${g.group}</strong><br>${g.members.map(esc).join('<br>')}</td>`).join('')}</tr></table>
     </div>`).join('')}`;
 }
