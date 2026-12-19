@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jpSteps, whenLabel, atelierNeed, atelierTeam, editTeam } from '../public/js/jp-shared.js';
+import { jpSteps, whenLabel, atelierNeed, atelierTeam } from '../public/js/jp-shared.js';
 
 const ateliers = [{ code: 'P1', status: 'validee' }, { code: 'P2', status: 'relecture' }];
 const slot = (animators = {}) => ({ id: 1, animators });
@@ -130,10 +130,7 @@ test('nombre d\'intervenants : un par défaut, quatre au plus', () => {
   assert.deepEqual([undefined, null, 0, '2', 9, 'x'].map((intervenants) => atelierNeed({ intervenants })), [1, 1, 1, 2, 4, 1]);
 });
 
-test('équipe d\'un atelier : ancien format lu, lien gardé quand on ajoute un nom à la main', () => {
+test('équipe d\'un atelier : ancien format lu, noms saisis à la main séparés des inscrits placés', () => {
   assert.deepEqual(atelierTeam({ P1: 'Ana Roy', _ids: { P1: 4 } }, 'P1'), { ids: [4], names: ['Ana Roy'], free: [] });
-  const plus = editTeam({ P1: 'Ana Roy', _ids: { P1: 4 } }, 'P1', 'Dr Petit et Ana Roy');
-  assert.equal(plus.P1, 'Ana Roy, Dr Petit');
-  assert.deepEqual(plus._ids, { P1: [4] });
-  assert.deepEqual(editTeam(plus, 'P1', 'Dr Petit')._ids, {});
+  assert.deepEqual(atelierTeam({ P1: 'Ana Roy, Dr Petit', _ids: { P1: [4] } }, 'P1').free, ['Dr Petit']);
 });
