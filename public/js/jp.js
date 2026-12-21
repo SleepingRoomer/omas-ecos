@@ -168,7 +168,7 @@ async function inscritsTab(box, jp) {
     <div class="table-wrap"><table><thead><tr><th>Inscrit</th><th>Créneau</th><th class="num">Groupe</th><th>Code</th><th>Statut</th><th></th></tr></thead><tbody id="jrows"></tbody></table></div>
     <details class="guide"><summary><span><strong>Créneaux et horaires</strong><span class="small muted">${slots.length} créneau${slots.length > 1 ? 'x' : ''} : changer un horaire, en ajouter un, rééquilibrer les effectifs</span></span></summary>
       <div class="fold">
-      <p class="small muted">Chaque créneau dure le temps de faire passer chaque groupe par tous les ateliers. La convocation est fixée 15 minutes avant le début.</p>
+      <p class="small muted">Chaque créneau dure le temps de faire passer chaque groupe par tous les ateliers. La convocation est fixée 30 minutes avant le début : c'est la seule heure annoncée aux inscrits.</p>
       <div class="table-wrap"><table><thead><tr><th>Jour</th><th>Début</th><th class="num">Inscrits</th><th></th></tr></thead><tbody>
       ${slots.map((s) => `<tr data-slot="${s.id}"><td><input type="date" data-sf="day" value="${esc(s.day)}" aria-label="Jour"></td>
         <td><input type="text" data-sf="start_time" value="${esc(s.start_time)}" style="max-width:100px" aria-label="Heure de début"></td>
@@ -544,7 +544,7 @@ export async function participantView(app) {
     ${R.slot ? `<div class="rank-hero">
       <div><div class="rank">${p.group ? `G${p.group}` : '…'}</div><div class="of">${p.group ? 'ton groupe' : 'groupe bientôt attribué'}</div></div>
       <div class="side"><div><div class="v">${frDate(R.slot.day)}</div><div class="l">jour de passage</div></div>
-        <div><div class="v">${hm(R.slot.convocation)}</div><div class="l">convocation, début à ${hm(R.slot.start_time)}</div></div></div></div>`
+        <div><div class="v">${hm(R.slot.convocation)}</div><div class="l">heure de convocation</div></div></div></div>`
       : R.wishes ? '<div id="jwish"></div>' : '<div class="panel"><p>Ton créneau n\'est pas encore fixé. Tu le verras ici dès que les organisateurs l\'auront attribué.</p></div>'}
     ${R.parcours ? `<h2>Ton parcours</h2>
       <p class="small muted">Chaque atelier dure ${R.jp.atelier_minutes} minutes. Entre deux ateliers, tu as quelques minutes pour changer de salle.</p>

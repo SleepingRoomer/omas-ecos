@@ -13,7 +13,7 @@ test('heures tapées à la main', () => {
 
 test('un créneau saisi « 14h » donne une rotation qui commence à 14 h', () => {
   const r = rotation(7, '14h', 20, 5);
-  assert.equal(r.convocation, '13:45');
+  assert.equal(r.convocation, '13:30');
   assert.deepEqual(starts(r), ['14:00', '14:25', '14:50', '15:15', '15:40', '16:05', '16:30']);
   assert.equal(r.end, '16:50');
   assert.deepEqual(r.pauses, []);

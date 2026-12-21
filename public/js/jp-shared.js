@@ -65,6 +65,9 @@ export const cleanBreaks = (list) => (Array.isArray(list) ? list : [])
   .map((b) => ({ label: String(b?.label || '').trim().slice(0, 40) || 'Pause prière', time: parseTime(b?.time), minutes: Math.min(60, Math.max(5, Math.round(Number(b?.minutes)) || 15)) }))
   .filter((b) => b.time).sort((a, b) => a.time.localeCompare(b.time)).slice(0, 6);
 
+// Les inscrits sont convoqués une demi-heure avant le début des ateliers : c'est la seule heure qu'on leur annonce
+export const CONVOCATION_MIN = 30;
+
 // Rotation : le groupe g (1..n) commence à l'atelier g, puis avance d'un atelier à chaque tour.
 // Une pause ne coupe jamais un atelier et ne commence jamais avant son heure : elle tombe à la fin du tour en cours,
 // pour tous les groupes à la fois, et décale la suite. Hors du créneau, elle est ignorée.
@@ -88,7 +91,7 @@ export function rotation(nAteliers, startTime, minutes, transition, breaks = [])
     turns.push({ turn: r + 1, start: fmtT(start), end: fmtT(end) });
   }
   const atelierOf = (group, turn) => ((group - 1 + turn - 1) % nAteliers); // index 0..n-1
-  return { turns, pauses, atelierOf, end: fmtT(end), convocation: fmtT(Math.max(0, t0 - 15)) };
+  return { turns, pauses, atelierOf, end: fmtT(end), convocation: fmtT(Math.max(0, t0 - CONVOCATION_MIN)) };
 }
 
 // Brouillons des ateliers de la JP1 : à relire et valider par les animateurs
