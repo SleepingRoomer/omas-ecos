@@ -300,6 +300,29 @@ export function jpSwapWindow(rules, slots, now = Date.now()) {
   const until = new Date(limit).toISOString();
   return now < limit ? { ok: true, until } : { ok: false, why: 'Le délai pour échanger est passé.', until };
 }
+// Binômes : une date limite, et plus rien une fois les groupes formés
+export function cleanDuoRules(r) {
+  const t = r?.until ? new Date(r.until).getTime() : NaN;
+  return { open: !!r?.open, until: Number.isNaN(t) ? '' : new Date(t).toISOString() };
+}
+export function jpDuoWindow(rules, visible, p, now = Date.now()) {
+  const no = (why) => ({ ok: false, why });
+  if (!rules?.open) return no('Les binômes ne sont pas ouverts.');
+  if (!visible) return no('Les créneaux ne sont pas encore publiés.');
+  if (!p?.slot_id) return no('Tu n\'as pas encore de créneau.');
+  if (p.group_no) return no('Les groupes sont déjà formés.');
+  if (rules.until && now >= new Date(rules.until).getTime()) return no('La date limite pour former un binôme est passée.');
+  return { ok: true };
+}
+// Groupes d'un créneau : les binômes d'abord, puis les autres dans l'ordre reçu, toujours dans le groupe le moins rempli.
+// Rend une Map id -> numéro de groupe (1 à n). Sans binôme : à tour de rôle.
+export function formGroups(ids, duos, n) {
+  const here = new Set(ids); const size = Array(n).fill(0); const out = new Map();
+  const put = (list) => { const g = size.indexOf(Math.min(...size)); size[g] += list.length; list.forEach((id) => out.set(id, g + 1)); };
+  for (const d of duos) if (d.every((id) => here.has(id) && !out.has(id))) put(d);
+  for (const id of ids) if (!out.has(id)) put([id]);
+  return out;
+}
 // Places par créneau : le nombre fixé par les organisateurs, sinon des effectifs égaux
 export const jpCapacity = (rules, nPeople, nSlots) => rules?.capacity || Math.ceil(nPeople / Math.max(1, nSlots));
 

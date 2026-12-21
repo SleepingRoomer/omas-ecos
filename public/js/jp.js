@@ -169,7 +169,7 @@ async function inscritsTab(box, jp) {
       ${slots.map((s) => `<div><div class="v">${s.n}</div><div class="l">${slotName(s)}</div></div>`).join('')}
       <div><div class="v">${active.filter((p) => !p.slot_id).length}</div><div class="l">sans créneau</div></div>
     </div>
-    ${parts.length ? '<div id="jwishes"></div><div id="jswaps"></div>' : IMPORT}
+    ${parts.length ? '<div id="jwishes"></div><div id="jswaps"></div><div id="jduos"></div>' : IMPORT}
     ${Object.keys(labels).length && Object.keys(labels).length <= 20 ? `<div class="panel"><h2>Créneaux de la billetterie</h2>
       <div class="table-wrap"><table><thead><tr><th>Libellé</th><th class="num">Inscrits</th><th>Créneau</th></tr></thead><tbody>
       ${Object.entries(labels).map(([l, v]) => `<tr data-label="${esc(l)}"><td>${esc(l)}</td><td class="num">${v.n}</td><td><select data-maplabel aria-label="Créneau">${slotOpts(v.slot)}</select></td></tr>`).join('')}</tbody></table></div></div>` : ''}
@@ -210,6 +210,7 @@ async function inscritsTab(box, jp) {
   const reload = () => inscritsTab(box, jp);
   if (parts.length) (await import('./voeux-jp.js')).wishesPanel(box.querySelector('#jwishes'), jp, slots, active, reload);
   if (parts.length) (await import('./echanges-jp.js')).swapsPanel(box.querySelector('#jswaps'), jp, slots);
+  if (parts.length) (await import('./binomes-jp.js')).duosPanel(box.querySelector('#jduos'), jp, slots);
   box.querySelectorAll('[data-sf]').forEach((i) => i.addEventListener('change', async () => {
     try {
       const r = await api(`/slots/${i.closest('tr').dataset.slot}`, { method: 'PATCH', body: { [i.dataset.sf]: i.value } });
@@ -281,13 +282,15 @@ function teamList(a, s) {
 }
 
 async function planningTab(box, jp) {
-  const P = await api(`/jp/${jp.id}/plan`);
+  const [P, B, { duosOpen }] = await Promise.all([api(`/jp/${jp.id}/plan`), api(`/jp/${jp.id}/binomes`).catch(() => null), import('./binomes-jp.js')]);
+  const nDuos = B?.rows?.length || 0;
   const missing = P.slots.reduce((a, s) => a + s.unassigned, 0);
   box.innerHTML = `
     <div class="row" style="margin-bottom:12px">
       <button class="${missing ? 'primary' : ''}" id="form">${missing ? `Former les groupes (${missing} inscrits sans groupe)` : 'Reformer les groupes'}</button>
       <a class="btn" href="#/admin/jp/${jp.id}/imprimer" target="_blank">Imprimer les plannings</a>
-      <span class="small muted">${P.ateliers.length} groupes par créneau, répartis par ordre alphabétique et à effectifs égaux.</span></div>
+      <span class="small muted">${P.ateliers.length} groupes par créneau, répartis par ordre alphabétique et à effectifs égaux${nDuos ? `, en gardant ensemble ${nDuos > 1 ? `les ${nDuos} binômes` : 'le binôme'}` : ''}.</span></div>
+    ${duosOpen(B) && missing ? `<p class="alert info">Les inscrits peuvent former des binômes jusqu'au ${new Date(B.rules.until).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} : attends cette date pour former les groupes.</p>` : ''}
     <div class="panel" style="padding:14px 18px"><div class="tags">${P.ateliers.map((a) => `<span class="row" style="gap:10px;flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'sm')}${esc(a.title || '')}</span>`).join('')}</div></div>
     ${breaksPanel(P)}
     ${P.slots.map((s) => `<section class="panel">
@@ -303,6 +306,7 @@ async function planningTab(box, jp) {
           <ul class="small" style="margin:4px 0 0;padding-left:18px">${g.members.map((m) => `<li>${esc(m)}</li>`).join('') || '<li class="faint">vide</li>'}</ul></div>`).join('')}</div></details>
     </section>`).join('') || '<p class="alert info">Aucun créneau. Ajoute-les dans l\'onglet Inscrits et créneaux.</p>'}`;
   box.querySelector('#form').addEventListener('click', async () => {
+    if (duosOpen(B) && missing && !confirmBox('Les inscrits peuvent encore former des binômes. Si tu formes les groupes maintenant, ils ne pourront plus. Continuer ?')) return;
     try { await api(`/jp/${jp.id}/groups`, { method: 'POST' }); toast('Groupes formés'); planningTab(box, jp); } catch (err) { toast(err.message, 'error'); }
   });
   const list = box.querySelector('#breaks');
@@ -562,7 +566,7 @@ export async function participantView(app) {
       ${R.parcours.map((t, i) => `<div class="st-res" style="margin:8px 0"><div style="display:grid;grid-template-columns:90px auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px">
         <span class="num"><strong>${hm(t.start)}</strong><br><span class="faint small">à ${hm(t.end)}</span></span>${atelierPlate(t.code, t.emoji, 'lg')}
         <span class="what"><strong>${esc(t.title || '')}</strong>${t.discipline ? `<span>${disc(t.discipline)}</span>` : ''}</span></div></div>${pausesAfter(R.pauses, i + 1).map((b) => `<p class="alert info" style="margin:8px 0"><strong>${hm(b.start)} à ${hm(b.end)}</strong> : ${esc(b.label)}</p>`).join('')}`).join('')}` : ''}
-    ${R.slot ? '<div id="jswap"></div>' : ''}
+    ${R.slot ? '<div id="jduo"></div><div id="jswap"></div>' : ''}
     <h2>${R.jp.keypoints_published ? 'Les points clés de chaque atelier' : 'Les ateliers'}</h2>
     ${R.ateliers.map((a) => `<details class="st-res" ${R.jp.keypoints_published ? '' : ''}><summary>${atelierPlate(a.code, a.emoji, 'lg')}<span class="what"><strong>${esc(a.title || '')}</strong>${a.discipline ? `<span>${disc(a.discipline)}</span>` : ''}</span><span></span></summary>
       <div class="body"><p>${nl(a.objectif)}</p>
@@ -573,6 +577,7 @@ export async function participantView(app) {
     <div id="about"></div>
   </div>`;
   if (!R.slot && R.wishes) (await import('./voeux-jp.js')).wishForm(app.querySelector('#jwish'), R.wishes, R.jp);
+  if (R.slot) (await import('./binomes-jp.js')).duoSection(app.querySelector('#jduo'), () => participantView(app)).catch(() => {});
   if (R.slot) (await import('./echanges-jp.js')).swapSection(app.querySelector('#jswap'), () => participantView(app)).catch(() => {});
   (await import('./about.js')).aboutSection(app.querySelector('#about'));
 }

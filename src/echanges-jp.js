@@ -4,6 +4,7 @@
 // Réglages dans settings (clé `jp_swaps:<id>`), demandes dans jp_swaps (migration 0019).
 import { layout, sendMails, siteUrl, longDate, getSettings } from './mail.js';
 import { loadWishRules, loadPlace } from './voeux-jp.js';
+import { syncDuos } from './binomes-jp.js';
 import { tidySlots, rotation, jpSlotVisible, cleanSwapRules, jpSwapWindow } from '../public/js/jp-shared.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -60,7 +61,8 @@ export function registerJpSwaps(app, h) {
         WHERE s.jp_id = ? AND s.status = 'open' AND s.participant_id != ? AND a.status != 'annule' AND s.wanted != '[]' ORDER BY s.id`, p.jp_id, p.id),
       one(db, "SELECT COUNT(*) AS n FROM jp_swaps WHERE status = 'done' AND (participant_id = ? OR partner_id = ?)", p.id, p.id),
     ]);
-    return c.json({ enabled: true, open: w.ok, why: w.why || null, until: w.until || null, close_hours: rules.close_hours, done: done.n,
+    const duo = await one(db, "SELECT id FROM jp_duos WHERE status = 'done' AND (participant_id = ? OR partner_id = ?)", p.id, p.id).catch(() => null);
+    return c.json({ enabled: true, duo: !!duo, open: w.ok, why: w.why || null, until: w.until || null, close_hours: rules.close_hours, done: done.n,
       mine: mine ? { code: mine.code, wanted: parse(mine.wanted, []).map(slot).filter(Boolean) } : null,
       options: w.ok ? slots.filter((s) => s.id !== p.slot_id && win(p.slot_id, s.id).ok) : [],
       // seulement les demandes que je peux accepter : elles cherchent mon créneau
@@ -127,6 +129,7 @@ export function registerJpSwaps(app, h) {
       db.prepare(`UPDATE jp_swaps SET status = 'cancelled' WHERE status = 'open' AND participant_id IN (?, ?) AND ${claimed}`).bind(o.owner_id, p.id, o.id, p.id),
     ]);
     if (!claim.meta.changes) throw httpError(409, 'Trop tard : cette demande vient de changer. Recharge la page.');
+    await syncDuos(c, p.jp_id, [o.owner_id, p.id]); // changer de créneau annule un binôme
     const mail = notify(c, p.jp_id, [o.owner_id, p.id]).catch((e) => console.error('e-mail échange', e));
     try { c.executionCtx.waitUntil(mail); } catch { await mail; }
     return c.json({ ok: true, now: o.slot });

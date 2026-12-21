@@ -1,5 +1,6 @@
 // Journées procédure : routes de l'API
-import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators } from '../public/js/jp-shared.js';
+import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators, formGroups } from '../public/js/jp-shared.js';
+import { syncDuos } from './binomes-jp.js';
 import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey, autoInvite } from './voeux-jp.js';
 
 export function registerJp(app, h) {
@@ -91,7 +92,7 @@ export function registerJp(app, h) {
   app.delete('/jp/:id', need('admin'), async (c) => {
     await run(c.env.DB, 'DELETE FROM jp_days WHERE id = ?', c.req.param('id'));
     await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', breaksKey(c.req.param('id')));
-    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?, ?)', wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')), `jp_swaps:${Number(c.req.param('id'))}`);
+    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?, ?, ?)', wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')), `jp_swaps:${Number(c.req.param('id'))}`, `jp_duos:${Number(c.req.param('id'))}`);
     return c.json({ ok: true });
   });
 
@@ -310,12 +311,18 @@ export function registerJp(app, h) {
     }
     if ('slot_id' in b && !('group_no' in b)) sets.push('group_no = NULL');
     if (sets.length) await run(c.env.DB, `UPDATE jp_participants SET ${sets.join(', ')} WHERE id = ?`, ...vals, c.req.param('id'));
+    if ('slot_id' in b || 'status' in b) {
+      const x = await one(c.env.DB, 'SELECT id, jp_id FROM jp_participants WHERE id = ?', c.req.param('id'));
+      if (x) await syncDuos(c, x.jp_id, [x.id]);
+    }
     // adresse ajoutée ou corrigée : le code part s'il n'est encore jamais parti
     const p = b.email ? await one(c.env.DB, 'SELECT jp_id, code FROM jp_participants WHERE id = ?', c.req.param('id')) : null;
     return c.json({ ok: true, mail: p ? await autoInvite(c, p.jp_id, new Set([p.code])) : null });
   });
 
   app.delete('/participants/:id', need('admin'), async (c) => {
+    const x = await one(c.env.DB, 'SELECT id, jp_id FROM jp_participants WHERE id = ?', c.req.param('id'));
+    if (x) await syncDuos(c, x.jp_id, [x.id], x.id);
     await run(c.env.DB, 'DELETE FROM jp_participants WHERE id = ?', c.req.param('id'));
     return c.json({ ok: true });
   });
@@ -344,10 +351,11 @@ export function registerJp(app, h) {
     if (!nAt) throw httpError(400, 'Ajoute d\'abord les ateliers');
     const ps = await all(db, "SELECT id, slot_id FROM jp_participants WHERE jp_id = ? AND slot_id IS NOT NULL AND status != 'annule' ORDER BY slot_id, last_name, first_name", id);
     const stmts = [];
-    const count = {};
-    for (const p of ps) {
-      const i = (count[p.slot_id] = (count[p.slot_id] ?? -1) + 1);
-      stmts.push(db.prepare('UPDATE jp_participants SET group_no = ? WHERE id = ?').bind((i % nAt) + 1, p.id));
+    const duos = await syncDuos(c, Number(id));
+    for (const slot of new Set(ps.map((p) => p.slot_id))) {
+      for (const [pid, g] of formGroups(ps.filter((p) => p.slot_id === slot).map((p) => p.id), duos, nAt)) {
+        stmts.push(db.prepare('UPDATE jp_participants SET group_no = ? WHERE id = ?').bind(g, pid));
+      }
     }
     stmts.push(db.prepare("UPDATE jp_participants SET group_no = NULL WHERE jp_id = ? AND (status = 'annule' OR slot_id IS NULL)").bind(id));
     await batch(db, stmts);

@@ -28,6 +28,7 @@ import { registerIntervenants } from './intervenants.js';
 import { registerJpBenevoles } from './benevoles-jp.js';
 import { registerJpWishes } from './voeux-jp.js';
 import { registerJpSwaps } from './echanges-jp.js';
+import { registerJpDuos } from './binomes-jp.js';
 import { canonicalRedirect } from './domain.js';
 import { registerLinks, shortLinkResponse } from './links.js';
 
@@ -1083,6 +1084,7 @@ registerIntervenants(app, { need, httpError, all, one, run, parse });
 registerJpBenevoles(app, { need, httpError, all, one, run, parse });
 registerJpWishes(app, { need, httpError, all, one, run, parse });
 registerJpSwaps(app, { need, httpError, all, one, run, genCode });
+registerJpDuos(app, { need, httpError, all, one, run, genCode });
 registerLinks(app, { need, httpError });
 
 app.all('*', () => { throw httpError(404, 'Route inconnue'); });
