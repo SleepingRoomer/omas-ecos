@@ -133,7 +133,7 @@ const wishHelp = (W, until, open) => `<details class="guide" ${open ? 'open' : '
     <p><strong>Répondre.</strong> « Idéal » : le créneau que tu préfères. « Possible » : tu peux venir. « Impossible » : tu as une vraie contrainte (cours, stage, garde). Plus tu laisses de créneaux possibles, plus il est facile de placer tout le monde.</p>
     <p><strong>Changer tes vœux.</strong> Autant de fois que tu veux${until ? ` jusqu'au ${esc(until)}` : ' tant que les vœux sont ouverts'} : reviens ici avec le même lien ou le même code, modifie, puis enregistre. Seul ton dernier enregistrement compte, et répondre en premier ne donne pas d'avantage. Ensuite, les vœux ne sont plus modifiables.</p>
     <p><strong>L'attribution.</strong> On évite au mieux tes impossibles et on donne un créneau idéal au plus grand nombre ; un tirage au sort départage les égalités. Un vœu n'est donc pas une garantie. Sans réponse, tu es placé sur n'importe quel créneau.</p>
-    <p style="margin-bottom:0"><strong>Après.</strong> Ton créneau s'affiche ici une fois publié. Si tu as un vrai empêchement à ce moment-là, réponds vite à l'e-mail des organisateurs : ils cherchent une solution selon les places restantes.</p>
+    <p style="margin-bottom:0"><strong>Après.</strong> Ton créneau s'affiche ici une fois publié. Si tu as un vrai empêchement à ce moment-là, tu peux échanger ton créneau avec un autre inscrit depuis cet espace, quand les échanges sont ouverts. Sinon, réponds vite à l'e-mail des organisateurs : ils cherchent une solution selon les places restantes.</p>
   </div></details>`;
 
 export function wishForm(root, W, jp = {}) {

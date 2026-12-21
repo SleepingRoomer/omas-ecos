@@ -1,7 +1,7 @@
 // Vœux de créneau des journées procédure : règles, ouverture, visibilité et attribution
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity, autoInvitees } from '../public/js/jp-shared.js';
+import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity, autoInvitees, cleanSwapRules, jpSwapWindow } from '../public/js/jp-shared.js';
 import { solve } from '../public/js/matching.js';
 
 const SLOTS = [{ id: 11 }, { id: 12 }, { id: 13 }, { id: 14 }];
@@ -56,4 +56,17 @@ test('envoi automatique : une fois par inscrit, sans doublon ni adresse vide', (
   assert.deepEqual(ids(people, new Set()), [1, 2, 5]); // même adresse mais deux personnes : chacune son code
   assert.deepEqual(ids(people, new Set([1, 2])), [5]); // le doublon 4 ne reçoit rien, même si 1 a déjà son code
   assert.deepEqual(ids(people, new Set(), new Set(['C4', 'C5'])), [5]);
+});
+
+test('échanges : fermés par défaut, puis jusqu\'à 48 h avant la première des deux convocations', () => {
+  const sat = { day: '2027-01-16', convocation: '13:30' }; const sun = { day: '2027-01-17', convocation: '08:30' };
+  assert.deepEqual(cleanSwapRules(null), { open: false, close_hours: 48 });
+  assert.equal(cleanSwapRules({ close_hours: '0' }).close_hours, 0);
+  assert.equal(jpSwapWindow(cleanSwapRules(null), [sat], 0).ok, false);
+  const R2 = cleanSwapRules({ open: true });
+  assert.equal(jpSwapWindow(R2, [sun, sat], 0).until, '2027-01-14T12:30:00.000Z'); // heure de Paris, le samedi compte
+  assert.equal(jpSwapWindow(R2, [sun, sat], Date.parse('2027-01-14T12:29:00Z')).ok, true);
+  assert.equal(jpSwapWindow(R2, [sun, sat], Date.parse('2027-01-14T12:30:00Z')).ok, false);
+  assert.equal(jpSwapWindow(R2, [sun], Date.parse('2027-01-14T12:30:00Z')).ok, true);
+  assert.equal(jpSwapWindow(R2, [undefined], 0).ok, false);
 });

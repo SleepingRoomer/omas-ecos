@@ -1,4 +1,5 @@
 // Journées procédure : logique partagée entre le serveur et le navigateur
+import { seriesStartsAt } from './planning-shared.js';
 
 export const JP_STATUSES = { redaction: 'Rédaction', relecture: 'Relecture', validee: 'Validée' };
 
@@ -287,6 +288,18 @@ export function autoInvitees(people, sent, only = null) {
 export const jpWishesOpen = (rules, now = Date.now()) => !!rules?.open && !rules.published && (!rules.until || now < new Date(rules.until).getTime());
 // Le créneau reste caché à l'inscrit tant que l'attribution n'est pas publiée
 export const jpSlotVisible = (rules) => !rules || rules.published;
+// Échanges entre inscrits : fermés tant que les organisateurs ne les ouvrent pas, puis jusqu'à N heures avant la première convocation concernée
+export function cleanSwapRules(r) {
+  const n = Math.round(Number(r?.close_hours));
+  return { open: !!r?.open, close_hours: r?.close_hours === '' || r?.close_hours == null || !Number.isFinite(n) ? 48 : Math.max(0, n) };
+}
+export function jpSwapWindow(rules, slots, now = Date.now()) {
+  if (!rules?.open) return { ok: false, why: 'Les échanges ne sont pas ouverts.' };
+  if (!slots.length || slots.some((s) => !s)) return { ok: false, why: 'Tu n\'as pas encore de créneau.' };
+  const limit = Math.min(...slots.map((s) => seriesStartsAt(s.day, s.convocation).getTime())) - rules.close_hours * 3600e3;
+  const until = new Date(limit).toISOString();
+  return now < limit ? { ok: true, until } : { ok: false, why: 'Le délai pour échanger est passé.', until };
+}
 // Places par créneau : le nombre fixé par les organisateurs, sinon des effectifs égaux
 export const jpCapacity = (rules, nPeople, nSlots) => rules?.capacity || Math.ceil(nPeople / Math.max(1, nSlots));
 

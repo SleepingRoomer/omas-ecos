@@ -52,7 +52,7 @@ async function sendWishMails(c, { jp, slots, rules }, kind, people) {
       return { ...base, subject: `Ton créneau : ${jp.name}`,
         html: layout({ title: `Ton créneau est fixé, ${p.first_name}`, intro: `Voici ton créneau pour <b>${esc(jp.name)}</b> :`,
           rows: [['Date', esc(longDate(s?.day))], ['Convocation', esc(conv(s))], ...where, code(p)], button: button('Ouvrir mon espace'),
-          after: 'Sois là à l\'heure de convocation : les ateliers commencent une demi-heure plus tard. Ton groupe et ton parcours s\'affichent dans ton espace dès qu\'ils sont prêts. Un vrai empêchement ? Réponds vite à cet e-mail : on cherche une solution selon les places.' }) };
+          after: 'Sois là à l\'heure de convocation : les ateliers commencent une demi-heure plus tard. Ton groupe et ton parcours s\'affichent dans ton espace dès qu\'ils sont prêts. Un vrai empêchement ? Regarde d\'abord si tu peux échanger ton créneau avec un autre inscrit depuis ton espace. Sinon, réponds vite à cet e-mail : on cherche une solution selon les places.' }) };
     }
     const again = kind === 'voeux_relance';
     return { ...base, subject: again ? `Il manque tes vœux de créneau : ${jp.name}` : `Choisis tes créneaux : ${jp.name}`,
@@ -99,6 +99,8 @@ export function registerJpWishes(app, h) {
     const people = await active(db, jp.id);
     if (kind === 'voeux_relance') return people.filter((p) => !p.wishes_at);
     const done = await sentRefs(db, kind);
+    // après un échange, l'inscrit a déjà reçu sa nouvelle convocation
+    if (kind === 'voeux_creneau') for (const r of await sentRefs(db, 'echange_jp')) done.add(r);
     return people.filter((p) => (kind === 'voeux_creneau' ? p.slot_id : true) && !done.has(refOf(kind, p)));
   }
 
@@ -153,6 +155,8 @@ export function registerJpWishes(app, h) {
     }
     if (seen.size !== known.size) throw httpError(400, 'La liste des inscrits a changé : recalcule l\'attribution.');
     await db.batch(stmts);
+    // les demandes d'échange portaient sur l'ancienne attribution (table absente tant que la migration 0019 n'est pas collée)
+    await run(db, "UPDATE jp_swaps SET status = 'cancelled' WHERE jp_id = ? AND status = 'open'", jp.id).catch(() => {});
     return c.json({ placed: seen.size });
   });
 

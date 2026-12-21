@@ -91,7 +91,7 @@ export function registerJp(app, h) {
   app.delete('/jp/:id', need('admin'), async (c) => {
     await run(c.env.DB, 'DELETE FROM jp_days WHERE id = ?', c.req.param('id'));
     await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', breaksKey(c.req.param('id')));
-    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?)', wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')));
+    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?, ?)', wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')), `jp_swaps:${Number(c.req.param('id'))}`);
     return c.json({ ok: true });
   });
 
