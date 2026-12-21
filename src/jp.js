@@ -1,6 +1,6 @@
 // Journées procédure : routes de l'API
 import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible } from '../public/js/jp-shared.js';
-import { loadWishRules, wishRulesKey, myWishes } from './voeux-jp.js';
+import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey } from './voeux-jp.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -51,7 +51,7 @@ export function registerJp(app, h) {
   app.get('/jp/:id', need('admin'), async (c) => {
     const jp = await jpOr404(c.env.DB, c.req.param('id'));
     const ds = await all(c.env.DB, 'SELECT DISTINCT day FROM jp_slots WHERE jp_id = ? ORDER BY day', jp.id);
-    return c.json({ ...jp, days: ds.map((d) => d.day) });
+    return c.json({ ...jp, place: await loadPlace(c.env.DB, jp.id), days: ds.map((d) => d.day) });
   });
 
   // Jours de la journée procédure : un jour ajouté reçoit deux créneaux (9 h et 14 h), un jour retiré perd les siens
@@ -79,6 +79,11 @@ export function registerJp(app, h) {
     for (const f of ['name', 'starts_on', 'ends_on', 'atelier_minutes', 'transition_minutes', 'show_planning', 'keypoints_published', 'intervenants_open', 'benevoles_open']) {
       if (f in b) { sets.push(`${f} = ?`); vals.push(b[f]); }
     }
+    // lieu (ville ou adresse) : dans settings, donc sans migration
+    if ('place' in b) {
+      await run(c.env.DB, 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        placeKey(c.req.param('id')), JSON.stringify(String(b.place || '').trim().slice(0, 200)));
+    }
     if (sets.length) await run(c.env.DB, `UPDATE jp_days SET ${sets.join(', ')} WHERE id = ?`, ...vals, c.req.param('id'));
     return c.json({ ok: true });
   });
@@ -86,7 +91,7 @@ export function registerJp(app, h) {
   app.delete('/jp/:id', need('admin'), async (c) => {
     await run(c.env.DB, 'DELETE FROM jp_days WHERE id = ?', c.req.param('id'));
     await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', breaksKey(c.req.param('id')));
-    await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', wishRulesKey(c.req.param('id')));
+    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?)', wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')));
     return c.json({ ok: true });
   });
 
@@ -355,7 +360,7 @@ export function registerJp(app, h) {
     return c.json({
       participant: { first_name: p.first_name, last_name: p.last_name, group: slot ? p.group_no : null },
       wishes: myWishes(rules, P.slots, p),
-      jp: { name: P.jp.name, keypoints_published: !!P.jp.keypoints_published, atelier_minutes: P.jp.atelier_minutes },
+      jp: { name: P.jp.name, keypoints_published: !!P.jp.keypoints_published, atelier_minutes: P.jp.atelier_minutes, place: await loadPlace(db, p.jp_id), n_ateliers: full.length },
       slot: slot ? { day: slot.day, start_time: slot.start_time, end: slot.end, convocation: slot.convocation } : null,
       parcours: showPlan ? slot.turns.map((t) => { const a = full[t.by_group[p.group_no - 1]]; return { start: t.start, end: t.end, code: a.code, emoji: a.content.emoji, title: a.title, discipline: a.discipline }; }) : null,
       pauses: showPlan ? slot.pauses : [],

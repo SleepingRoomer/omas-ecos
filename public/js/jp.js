@@ -362,6 +362,7 @@ async function reglagesTab(box, jp) {
     <form id="f" class="panel"><h2>Informations et durées</h2>
       <div class="grid cols-2"><div><label for="nm">Nom</label><input id="nm" name="name" value="${esc(jp.name)}"></div>
         <div><label>Jours</label><div id="jpsetdays"></div><p class="small muted">Un jour ajouté reçoit deux créneaux (9 h et 14 h) ; un jour retiré perd les siens, ses inscrits sont à replacer.</p></div>
+        <div><label for="pl">Lieu</label><input id="pl" name="place" maxlength="200" value="${esc(jp.place || '')}" placeholder="Ville, ou adresse complète"><p class="small muted">Montré aux inscrits et repris dans les e-mails des vœux. Mets au moins la ville, puis l'adresse exacte dès que tu l'as.</p></div>
         <div><label for="am">Durée d'un atelier (minutes)</label><input id="am" type="number" min="5" name="atelier_minutes" value="${jp.atelier_minutes}"></div>
         <div><label for="tm">Temps pour changer d'atelier (minutes)</label><input id="tm" type="number" min="0" name="transition_minutes" value="${jp.transition_minutes}"></div></div>
       <button class="primary" style="margin-top:14px">Enregistrer</button></form>
@@ -370,7 +371,7 @@ async function reglagesTab(box, jp) {
   const jpSetPicker = daysPicker(box.querySelector('#jpsetdays'), jpDays(jp));
   box.querySelector('#f').addEventListener('submit', async (e) => {
     e.preventDefault(); const f = new FormData(e.target);
-    await api(`/jp/${jp.id}`, { method: 'PATCH', body: { name: f.get('name'), atelier_minutes: Number(f.get('atelier_minutes')), transition_minutes: Number(f.get('transition_minutes')) } });
+    await api(`/jp/${jp.id}`, { method: 'PATCH', body: { name: f.get('name'), place: f.get('place'), atelier_minutes: Number(f.get('atelier_minutes')), transition_minutes: Number(f.get('transition_minutes')) } });
     const days = jpSetPicker.get();
     if (days.length) await api(`/jp/${jp.id}/days`, { method: 'PUT', body: { days } });
     toast('Enregistré');
@@ -539,7 +540,7 @@ export async function participantView(app) {
   const p = R.participant;
   app.innerHTML = `<div class="narrow">
     <div class="row between" style="align-items:flex-end"><div><h1>${esc(p.first_name)} ${esc(p.last_name)}</h1>
-      <div class="muted" style="margin-top:4px">${esc(R.jp.name)}</div></div></div>
+      <div class="muted" style="margin-top:4px">${esc(R.jp.name)}</div>${R.jp.place ? `<div style="margin-top:4px"><strong>Lieu :</strong> ${esc(R.jp.place)}</div>` : ''}</div></div>
     ${R.slot ? `<div class="rank-hero">
       <div><div class="rank">${p.group ? `G${p.group}` : '…'}</div><div class="of">${p.group ? 'ton groupe' : 'groupe bientôt attribué'}</div></div>
       <div class="side"><div><div class="v">${frDate(R.slot.day)}</div><div class="l">jour de passage</div></div>
@@ -559,7 +560,7 @@ export async function participantView(app) {
         ${!R.jp.keypoints_published ? '<p class="small faint">Les points clés arrivent le soir de la journée.</p>' : ''}</div></details>`).join('')}
     <div id="about"></div>
   </div>`;
-  if (!R.slot && R.wishes) (await import('./voeux-jp.js')).wishForm(app.querySelector('#jwish'), R.wishes);
+  if (!R.slot && R.wishes) (await import('./voeux-jp.js')).wishForm(app.querySelector('#jwish'), R.wishes, R.jp);
   (await import('./about.js')).aboutSection(app.querySelector('#about'));
 }
 
