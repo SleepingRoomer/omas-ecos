@@ -140,7 +140,7 @@ async function ateliersTab(box, jp) {
 }
 
 const FIELDS = [['last_name', 'Nom'], ['first_name', 'Prénom'], ['email', 'E-mail'], ['phone', 'Téléphone'], ['faculty', 'Faculté'], ['year', 'Année'], ['slot_label', 'Créneau de la billetterie']];
-const GUESS = { last_name: /^nom( |$)|nom participant|last ?name/i, first_name: /pr[ée]nom/i, email: /e-?mail|courriel/i, phone: /t[ée]l[ée]phone|portable|phone/i, faculty: /facult|universit/i, year: /ann[ée]e|niveau|promo/i, slot_label: /tarif|cr[ée]neau|formule|billet/i };
+const GUESS = { last_name: /^nom( |$)|nom participant|last ?name/i, first_name: /pr[ée]nom/i, email: /e-?mail|courriel/i, phone: /t[ée]l[ée]phone|portable|phone/i, faculty: /facult|universit/i, year: /ann[ée]e|niveau|promo/i, slot_label: /^tarif|cr[ée]neau|formule/i };
 const slotName = (s) => `${frDate(s.day)}, ${hm(s.start_time)}`;
 
 async function inscritsTab(box, jp) {
@@ -159,8 +159,8 @@ async function inscritsTab(box, jp) {
       ${slots.map((s) => `<div><div class="v">${s.n}</div><div class="l">${slotName(s)}</div></div>`).join('')}
       <div><div class="v">${active.filter((p) => !p.slot_id).length}</div><div class="l">sans créneau</div></div>
     </div>
-    ${parts.length ? '' : IMPORT}
-    ${Object.keys(labels).length ? `<div class="panel"><h2>Créneaux de la billetterie</h2>
+    ${parts.length ? '<div id="jwishes"></div>' : IMPORT}
+    ${Object.keys(labels).length && Object.keys(labels).length <= 20 ? `<div class="panel"><h2>Créneaux de la billetterie</h2>
       <div class="table-wrap"><table><thead><tr><th>Libellé</th><th class="num">Inscrits</th><th>Créneau</th></tr></thead><tbody>
       ${Object.entries(labels).map(([l, v]) => `<tr data-label="${esc(l)}"><td>${esc(l)}</td><td class="num">${v.n}</td><td><select data-maplabel aria-label="Créneau">${slotOpts(v.slot)}</select></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="row" style="margin:18px 0 12px"><button id="jexp">Exporter codes et liens</button><span class="spacer"></span>
@@ -186,7 +186,7 @@ async function inscritsTab(box, jp) {
   const drawRows = (q = '') => {
     box.querySelector('#jrows').innerHTML = parts.filter((p) => !q || `${p.last_name} ${p.first_name} ${p.email}`.toLowerCase().includes(q.toLowerCase())).map((p) => `<tr data-id="${p.id}" ${p.status === 'annule' ? 'style="opacity:.5"' : ''}>
       <td><strong>${esc(p.last_name)}</strong> ${esc(p.first_name)}<div class="small muted">${esc(p.email || '')}</div></td>
-      <td><select data-pslot aria-label="Créneau">${slotOpts(p.slot_id)}</select><div class="small faint">${esc(p.slot_label || '')}</div></td>
+      <td><select data-pslot aria-label="Créneau">${slotOpts(p.slot_id)}</select><div class="small faint">${esc(/^https?:/.test(p.slot_label || '') ? '' : p.slot_label || '')}</div></td>
       <td class="num">${p.group_no ? `<strong>${p.group_no}</strong>` : '<span class="faint">à former</span>'}</td>
       <td><span class="code">${esc(p.code)}</span></td>
       <td><select data-pstatus aria-label="Statut"><option value="inscrit" ${p.status === 'inscrit' ? 'selected' : ''}>Inscrit</option><option value="annule" ${p.status === 'annule' ? 'selected' : ''}>Annulé</option></select></td>
@@ -198,6 +198,7 @@ async function inscritsTab(box, jp) {
   drawRows();
   box.querySelector('#jq').addEventListener('input', (e) => drawRows(e.target.value));
   const reload = () => inscritsTab(box, jp);
+  if (parts.length) (await import('./voeux-jp.js')).wishesPanel(box.querySelector('#jwishes'), jp, slots, active, reload);
   box.querySelectorAll('[data-sf]').forEach((i) => i.addEventListener('change', async () => {
     try {
       const r = await api(`/slots/${i.closest('tr').dataset.slot}`, { method: 'PATCH', body: { [i.dataset.sf]: i.value } });
@@ -543,7 +544,7 @@ export async function participantView(app) {
       <div><div class="rank">${p.group ? `G${p.group}` : '…'}</div><div class="of">${p.group ? 'ton groupe' : 'groupe bientôt attribué'}</div></div>
       <div class="side"><div><div class="v">${frDate(R.slot.day)}</div><div class="l">jour de passage</div></div>
         <div><div class="v">${hm(R.slot.convocation)}</div><div class="l">convocation, début à ${hm(R.slot.start_time)}</div></div></div></div>`
-      : '<div class="panel"><p>Ton créneau n\'est pas encore fixé. Tu le verras ici dès que les organisateurs l\'auront attribué.</p></div>'}
+      : R.wishes ? '<div id="jwish"></div>' : '<div class="panel"><p>Ton créneau n\'est pas encore fixé. Tu le verras ici dès que les organisateurs l\'auront attribué.</p></div>'}
     ${R.parcours ? `<h2>Ton parcours</h2>
       <p class="small muted">Chaque atelier dure ${R.jp.atelier_minutes} minutes. Entre deux ateliers, tu as quelques minutes pour changer de salle.</p>
       ${R.parcours.map((t, i) => `<div class="st-res" style="margin:8px 0"><div style="display:grid;grid-template-columns:90px auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px">
@@ -558,6 +559,7 @@ export async function participantView(app) {
         ${!R.jp.keypoints_published ? '<p class="small faint">Les points clés arrivent le soir de la journée.</p>' : ''}</div></details>`).join('')}
     <div id="about"></div>
   </div>`;
+  if (!R.slot && R.wishes) (await import('./voeux-jp.js')).wishForm(app.querySelector('#jwish'), R.wishes);
   (await import('./about.js')).aboutSection(app.querySelector('#about'));
 }
 

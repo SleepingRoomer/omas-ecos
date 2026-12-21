@@ -26,6 +26,7 @@ import { registerMessages } from './messages.js';
 import { registerRedaction, leadIds } from './redaction.js';
 import { registerIntervenants } from './intervenants.js';
 import { registerJpBenevoles } from './benevoles-jp.js';
+import { registerJpWishes } from './voeux-jp.js';
 import { canonicalRedirect } from './domain.js';
 import { registerLinks, shortLinkResponse } from './links.js';
 
@@ -1079,6 +1080,7 @@ registerDemo(app, { need, httpError, all, one, run, freshCodes, multiInsert, bat
 registerRedaction(app, { need, httpError, all, one, run, uniqueCode });
 registerIntervenants(app, { need, httpError, all, one, run, parse });
 registerJpBenevoles(app, { need, httpError, all, one, run, parse });
+registerJpWishes(app, { need, httpError, all, one, run, parse });
 registerLinks(app, { need, httpError });
 
 app.all('*', () => { throw httpError(404, 'Route inconnue'); });
