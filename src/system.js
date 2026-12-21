@@ -27,6 +27,7 @@ export const MIGRATIONS = [
   ['0016_videos', ['station_files.r2_key']],
   ['0017_benevoles_jp', ['jp_benevoles', 'jp_days.benevoles_open', 'jp_days.benevole_posts']],
   ['0018_voeux_jp', ['jp_participants.wishes', 'jp_participants.wishes_at']],
+  ['0019_echanges_jp', ['jp_swaps']],
 ];
 
 // SQLite garde le texte du CREATE TABLE à jour après un ALTER TABLE ADD COLUMN : une seule requête suffit

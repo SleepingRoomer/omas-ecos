@@ -169,7 +169,7 @@ async function inscritsTab(box, jp) {
       ${slots.map((s) => `<div><div class="v">${s.n}</div><div class="l">${slotName(s)}</div></div>`).join('')}
       <div><div class="v">${active.filter((p) => !p.slot_id).length}</div><div class="l">sans créneau</div></div>
     </div>
-    ${parts.length ? '<div id="jwishes"></div>' : IMPORT}
+    ${parts.length ? '<div id="jwishes"></div><div id="jswaps"></div>' : IMPORT}
     ${Object.keys(labels).length && Object.keys(labels).length <= 20 ? `<div class="panel"><h2>Créneaux de la billetterie</h2>
       <div class="table-wrap"><table><thead><tr><th>Libellé</th><th class="num">Inscrits</th><th>Créneau</th></tr></thead><tbody>
       ${Object.entries(labels).map(([l, v]) => `<tr data-label="${esc(l)}"><td>${esc(l)}</td><td class="num">${v.n}</td><td><select data-maplabel aria-label="Créneau">${slotOpts(v.slot)}</select></td></tr>`).join('')}</tbody></table></div></div>` : ''}
@@ -209,6 +209,7 @@ async function inscritsTab(box, jp) {
   box.querySelector('#jq').addEventListener('input', (e) => drawRows(e.target.value));
   const reload = () => inscritsTab(box, jp);
   if (parts.length) (await import('./voeux-jp.js')).wishesPanel(box.querySelector('#jwishes'), jp, slots, active, reload);
+  if (parts.length) (await import('./echanges-jp.js')).swapsPanel(box.querySelector('#jswaps'), jp, slots);
   box.querySelectorAll('[data-sf]').forEach((i) => i.addEventListener('change', async () => {
     try {
       const r = await api(`/slots/${i.closest('tr').dataset.slot}`, { method: 'PATCH', body: { [i.dataset.sf]: i.value } });
@@ -561,6 +562,7 @@ export async function participantView(app) {
       ${R.parcours.map((t, i) => `<div class="st-res" style="margin:8px 0"><div style="display:grid;grid-template-columns:90px auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px">
         <span class="num"><strong>${hm(t.start)}</strong><br><span class="faint small">à ${hm(t.end)}</span></span>${atelierPlate(t.code, t.emoji, 'lg')}
         <span class="what"><strong>${esc(t.title || '')}</strong>${t.discipline ? `<span>${disc(t.discipline)}</span>` : ''}</span></div></div>${pausesAfter(R.pauses, i + 1).map((b) => `<p class="alert info" style="margin:8px 0"><strong>${hm(b.start)} à ${hm(b.end)}</strong> : ${esc(b.label)}</p>`).join('')}`).join('')}` : ''}
+    ${R.slot ? '<div id="jswap"></div>' : ''}
     <h2>${R.jp.keypoints_published ? 'Les points clés de chaque atelier' : 'Les ateliers'}</h2>
     ${R.ateliers.map((a) => `<details class="st-res" ${R.jp.keypoints_published ? '' : ''}><summary>${atelierPlate(a.code, a.emoji, 'lg')}<span class="what"><strong>${esc(a.title || '')}</strong>${a.discipline ? `<span>${disc(a.discipline)}</span>` : ''}</span><span></span></summary>
       <div class="body"><p>${nl(a.objectif)}</p>
@@ -571,6 +573,7 @@ export async function participantView(app) {
     <div id="about"></div>
   </div>`;
   if (!R.slot && R.wishes) (await import('./voeux-jp.js')).wishForm(app.querySelector('#jwish'), R.wishes, R.jp);
+  if (R.slot) (await import('./echanges-jp.js')).swapSection(app.querySelector('#jswap'), () => participantView(app)).catch(() => {});
   (await import('./about.js')).aboutSection(app.querySelector('#about'));
 }
 

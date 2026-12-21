@@ -25,7 +25,7 @@ INES (Interface numérique d'ECOS et de simulation) est la plateforme des ECOS b
 - Saisie des grilles : ouverte d'après le planning (une heure avant la première convocation du jour, trois quarts d'heure après le dernier tour), ou forcée par `planning.eval_mode` ('auto', 'open', 'closed'). Détail des grilles retenu jusqu'à la fin de la dernière série (`planning.details_embargo`). Tout passe par `src/state.js` (`examState`, `loadExamState`) : ne plus lire `exams.eval_open` directement.
 - E-mails : Brevo, un appel pour 200 destinataires, journal dans `mail_log`. Sans clé, rien ne part et le site fonctionne quand même.
 - Vidéos des stations (`src/media.js`) : un document de station peut être une vidéo (MP4, MOV, WebM, 95 Mo au plus, limite d'envoi de la formule gratuite). Elle va dans R2 (binding `MEDIA`, bucket `omas-ecos-videos` en juridiction UE, créé le 2026-12-12, d'où `"jurisdiction": "eu"` dans `wrangler.jsonc`), la ligne `station_files` garde la clé (`r2_key`, migration 0016) et `data` reste vide. Envoi en flux (`FixedLengthStream`), lecture avec requêtes partielles (Range, indispensables sur iPad). Une station reprise depuis la banque partage la vidéo : rien n'est effacé dans R2 à la volée, la tâche du soir (`sweepMedia`) retire les vidéos que plus aucune ligne ne cite.
-- Hors connexion : `public/sw.js`. Changer le nom du cache (`ines-v38` aujourd'hui) quand les fichiers du front changent beaucoup.
+- Hors connexion : `public/sw.js`. Changer le nom du cache (`ines-v39` aujourd'hui) quand les fichiers du front changent beaucoup.
 - Sécurité : `public/_headers` (CSP stricte : pas de script ni de police externes, pas de gestionnaire `onclick` en ligne).
 
 ## Identité (charte complète dans le projet claude.ai « OMAS », document `claude/INES_charte.md`)
@@ -116,6 +116,11 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - Envoi automatique du code (`auto_invite` dans les réglages des vœux, `autoInvite`) : à l'ouverture, puis à chaque inscrit ajouté ou dont on complète l'adresse tant que les vœux sont ouverts. Une fois par inscrit (`mail_log`), jamais à un doublon (même nom, même adresse : `autoInvitees`, testé). Tant que la case n'a pas été enregistrée, rien ne part seul.
 - Lieu de la journée : `settings`, clé `jp_place:<id>` (onglet Réglages), montré à l'inscrit et dans les e-mails des vœux. On n'annonce aux inscrits que l'heure de convocation (`CONVOCATION_MIN`, 30 min avant le début, dans `rotation`) ; début et fin des ateliers restent côté organisateurs, puis dans le parcours une fois les groupes formés.
 - E-mails envoyés seulement sur clic : `voeux_invitation` et `voeux_creneau` (une fois par inscrit, `mail_log.ref` = `jpp<id>`, plus le créneau pour l'annonce), `voeux_relance` (sans réponse).
+
+## Échanges de créneau des journées procédure
+- `src/echanges-jp.js`, `public/js/echanges-jp.js`, table `jp_swaps` (migration 0019). Réglages dans `settings`, clé `jp_swaps:<id>` : fermés par défaut, puis jusqu'à 48 h avant la première des deux convocations (`cleanSwapRules`, `jpSwapWindow`, testées). Jamais avant la publication des créneaux.
+- Plus simple que les ECOS : pas de proposition à une demande incompatible. Une demande est montrée sans nom aux seuls inscrits des créneaux recherchés ; sans créneau recherché, elle ne s'accepte qu'avec son code. Accepter échange créneau et groupe en une transaction, sans seconde confirmation. Appliquer une nouvelle attribution annule les demandes ouvertes.
+- E-mail `echange_jp` aux deux inscrits (réglage `auto_swap`, commun avec les ECOS) ; il vaut annonce du créneau.
 
 ## Supprimer un atelier
 - Onglet Ateliers d'une journée procédure (`DELETE /ateliers/:id`, organisateurs) : retire aussi le code de l'atelier de `jp_slots.animators` et des souhaits des intervenants. Supprimer un atelier actif, ou changer « actif », remet les groupes à former (`group_no` à NULL). Les ateliers sont alors renumérotés de P1 à Pn, actifs d'abord (`renumberAteliers`, testé), et les placements et souhaits des intervenants suivent, car le code leur sert de clé.
