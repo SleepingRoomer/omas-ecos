@@ -33,7 +33,8 @@ export async function wishesPanel(root, jp, slots, active, reload) {
     <h3>Ce que voient les inscrits</h3>
     ${jp.place ? `<p class="small"><strong>Lieu :</strong> ${esc(jp.place)} (<a href="#/admin/jp/${jp.id}/reglages">modifier</a>)</p>`
     : `<p class="alert warn">Aucun lieu indiqué : ajoute au moins la ville dans <a href="#/admin/jp/${jp.id}/reglages">Réglages</a> avant d'écrire aux inscrits.</p>`}
-    <p class="small"><strong>${many(plan.ateliers.length, 'atelier actif', 'ateliers actifs')}</strong> de ${jp.atelier_minutes} min : ${plan.slots.map((s) => `${esc(frDate(s.day))} ${hm(s.start_time)} à ${hm(s.end)}`).join(' ; ')}. L'heure de fin suit le nombre d'ateliers cochés « actif » dans l'onglet <a href="#/admin/jp/${jp.id}/ateliers">Ateliers</a>.</p>
+    <p class="small"><strong>Convocations</strong>, 30 min avant le début : ${plan.slots.map((s) => `${esc(frDate(s.day))} à ${hm(s.convocation)}`).join(' ; ')}.</p>
+    <p class="small"><strong>${many(plan.ateliers.length, 'atelier actif', 'ateliers actifs')}</strong> de ${jp.atelier_minutes} min (à cocher dans l'onglet <a href="#/admin/jp/${jp.id}/ateliers">Ateliers</a>). Pour vous seulement, les horaires des ateliers : ${plan.slots.map((s) => `${esc(frDate(s.day))} ${hm(s.start_time)} à ${hm(s.end)}`).join(' ; ')}.</p>
     <h3>1. Ouvrir les vœux</h3>
     <div class="row" style="align-items:flex-end;gap:14px">
       <div><label for="v-until" style="margin-top:0">Jusqu'au</label><input id="v-until" type="datetime-local" value="${esc(localInput(R.until))}"></div>
@@ -137,7 +138,7 @@ export function wishForm(root, W, jp = {}) {
       <p style="margin-top:0">Ta place est réservée. Dis-nous, pour chaque créneau, s'il est <strong>idéal</strong>, <strong>possible</strong> ou <strong>impossible</strong> pour toi.${until ? ` Tu peux changer d'avis jusqu'au <strong>${esc(until)}</strong>.` : ''}</p>
       ${jp.n_ateliers ? `<p>Tu viens pour <strong>un seul créneau</strong>, pendant lequel tu fais ${jp.n_ateliers > 1 ? `les <strong>${jp.n_ateliers} ateliers</strong>` : 'l\'atelier'} (${jp.atelier_minutes} min chacun).</p>` : ''}
       ${wishHelp(W, until, help)}
-      ${Object.entries(byDay).map(([d, list]) => `<h3>${esc(frDate(d))}</h3>${list.map((s) => `<div class="wish-row"><div><strong>${s.start_time < '12:00' ? 'Matin' : 'Après-midi'}</strong> <span class="small muted">${hm(s.start_time)} à ${hm(s.end)}, convocation à ${hm(s.convocation)}</span></div>
+      ${Object.entries(byDay).map(([d, list]) => `<h3>${esc(frDate(d))}</h3>${list.map((s) => `<div class="wish-row"><div><strong>${s.start_time < '12:00' ? 'Matin' : 'Après-midi'}</strong> <span class="small muted">convocation à ${hm(s.convocation)}</span></div>
         <div class="wish-seg" role="radiogroup" aria-label="${esc(slotName(s))}">${WISH_LEVELS.map((l) => `<button type="button" role="radio" aria-checked="${draft[s.id] === l.v}" class="${draft[s.id] === l.v ? `on w${l.v}` : ''}" data-key="${s.id}" data-v="${l.v}">${l.l}</button>`).join('')}</div></div>`).join('')}`).join('')}
       ${c.errors.map((e) => `<p class="alert warn">${esc(e)}</p>`).join('')}
       <div class="row" style="margin-top:16px"><button class="primary" id="wish-save" ${c.errors.length ? 'disabled' : ''}>${W.saved_at ? 'Mettre à jour mes vœux' : 'Enregistrer mes vœux'}</button>

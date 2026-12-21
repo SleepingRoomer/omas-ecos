@@ -2,7 +2,7 @@
 // les organisateurs calculent l'attribution (dans le navigateur, public/js/matching.js), l'appliquent, puis publient.
 // Réglages dans settings (clé `jp_wishes:<id>`), vœux sur la ligne de l'inscrit (migration 0018).
 import { layout, sendMails, mailReady, siteUrl, longDate } from './mail.js';
-import { tidySlots, cleanBreaks, rotation, cleanWishRules, jpWishesOpen, checkJpWishes } from '../public/js/jp-shared.js';
+import { tidySlots, rotation, cleanWishRules, jpWishesOpen, checkJpWishes } from '../public/js/jp-shared.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const MISSING = 'Les vœux ne sont pas encore prêts : il faut coller la migration 0018 dans la console D1 (voir État du système).';
@@ -115,14 +115,12 @@ export function registerJpWishes(app, h) {
     if (!people.length) return c.json({ sent: 0, skipped: 0, failed: 0, ready: mailReady(c.env), none: true });
     const url = await siteUrl(c.env, db, c);
     const until = rules.until ? new Date(rules.until).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }) : null;
-    // fin de chaque créneau d'après les ateliers actifs et les pauses, comme dans l'espace de l'inscrit
-    const [place, at, br] = await Promise.all([loadPlace(db, jp.id),
-      one(db, 'SELECT COUNT(*) AS n FROM jp_ateliers WHERE jp_id = ? AND active = 1', jp.id),
-      one(db, 'SELECT value FROM settings WHERE key = ?', `jp_breaks:${jp.id}`)]);
-    const hours = (s) => (s ? `${hm(s.start_time)}${at.n ? ` à ${hm(rotation(at.n, s.start_time, jp.atelier_minutes, jp.transition_minutes, cleanBreaks(parseJson(br?.value))).end)}` : ''}` : '');
+    const [place, at] = await Promise.all([loadPlace(db, jp.id), one(db, 'SELECT COUNT(*) AS n FROM jp_ateliers WHERE jp_id = ? AND active = 1', jp.id)]);
+    // seule l'heure de convocation est annoncée, comme dans l'espace de l'inscrit
+    const conv = (s) => (s ? hm(rotation(0, s.start_time, 0, 0).convocation) : '');
     const where = place ? [['Lieu', esc(place)]] : [];
     const program = at.n ? [['Programme', `${at.n} atelier${at.n > 1 ? 's' : ''} de ${jp.atelier_minutes} min, tous dans le même créneau`]] : [];
-    const list = slots.map((s) => `${esc(longDate(s.day))}, ${esc(hours(s))}`).join('<br>');
+    const list = slots.map((s) => `${esc(longDate(s.day))}, ${esc(conv(s))}`).join('<br>');
     const code = (p) => ['Ton code d\'accès', `<span style="letter-spacing:2px">${esc(p.code)}</span>`];
     const msgs = people.map((p) => {
       const base = { kind, ref: refOf(kind, p), to: p.email, name: `${p.first_name} ${p.last_name}` };
@@ -131,14 +129,14 @@ export function registerJpWishes(app, h) {
         const s = slots.find((x) => x.id === p.slot_id);
         return { ...base, subject: `Ton créneau : ${jp.name}`,
           html: layout({ title: `Ton créneau est fixé, ${p.first_name}`, intro: `Voici ton créneau pour <b>${esc(jp.name)}</b> :`,
-            rows: [['Date', esc(longDate(s?.day))], ['Horaires', esc(hours(s))], ...where, code(p)], button: button('Ouvrir mon espace'),
-            after: 'Arrive 15 minutes avant le début. Ton groupe et ton parcours s\'affichent dans ton espace dès qu\'ils sont prêts. Un vrai empêchement ? Réponds vite à cet e-mail : on cherche une solution selon les places.' }) };
+            rows: [['Date', esc(longDate(s?.day))], ['Convocation', esc(conv(s))], ...where, code(p)], button: button('Ouvrir mon espace'),
+            after: 'Sois là à l\'heure de convocation : les ateliers commencent une demi-heure plus tard. Ton groupe et ton parcours s\'affichent dans ton espace dès qu\'ils sont prêts. Un vrai empêchement ? Réponds vite à cet e-mail : on cherche une solution selon les places.' }) };
       }
       const again = kind === 'voeux_relance';
       return { ...base, subject: again ? `Il manque tes vœux de créneau : ${jp.name}` : `Choisis tes créneaux : ${jp.name}`,
         html: layout({ title: again ? `On attend tes vœux, ${p.first_name}` : `À toi de choisir, ${p.first_name}`,
           intro: `Ta place pour <b>${esc(jp.name)}</b> est réservée. Dis-nous, pour chaque créneau, s'il est idéal, possible ou impossible pour toi : ça prend une minute.`,
-          rows: [...where, ['Créneaux', list], ...program, ...(until ? [['À faire avant le', esc(until)]] : []), code(p)], button: button('Donner mes vœux'),
+          rows: [...where, ['Créneaux (heure de convocation)', list], ...program, ...(until ? [['À faire avant le', esc(until)]] : []), code(p)], button: button('Donner mes vœux'),
           after: 'Tu peux changer tes vœux autant de fois que tu veux jusqu\'à la date limite, avec ce même lien : seul le dernier enregistrement compte. Ce lien est personnel : ne le transfère pas.<br><br>On respecte au mieux tes impossibles et on donne un créneau idéal au plus grand nombre ; l\'ordre de réponse ne compte pas. Sans réponse, tu seras placé sur n\'importe quel créneau.' }) };
     });
     return c.json({ ...await sendMails(c.env, db, msgs), total: msgs.length });
