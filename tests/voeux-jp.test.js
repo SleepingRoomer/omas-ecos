@@ -1,7 +1,7 @@
 // Vœux de créneau des journées procédure : règles, ouverture, visibilité et attribution
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity, autoInvitees, cleanSwapRules, jpSwapWindow } from '../public/js/jp-shared.js';
+import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity, autoInvitees, cleanSwapRules, jpSwapWindow, cleanDuoRules, jpDuoWindow, formGroups } from '../public/js/jp-shared.js';
 import { solve } from '../public/js/matching.js';
 
 const SLOTS = [{ id: 11 }, { id: 12 }, { id: 13 }, { id: 14 }];
@@ -69,4 +69,30 @@ test('échanges : fermés par défaut, puis jusqu\'à 48 h avant la première de
   assert.equal(jpSwapWindow(R2, [sun, sat], Date.parse('2027-01-14T12:30:00Z')).ok, false);
   assert.equal(jpSwapWindow(R2, [sun], Date.parse('2027-01-14T12:30:00Z')).ok, true);
   assert.equal(jpSwapWindow(R2, [undefined], 0).ok, false);
+});
+
+test('groupes : à tour de rôle sans binôme, binômes ensemble et effectifs équilibrés', () => {
+  const ids = Array.from({ length: 25 }, (_, i) => i + 1);
+  const sizes = (m) => [1, 2, 3, 4, 5, 6].map((g) => [...m.values()].filter((x) => x === g).length);
+  assert.deepEqual([...formGroups(ids, [], 6)], ids.map((id, i) => [id, (i % 6) + 1]));
+  for (const k of [1, 6, 7, 9]) {
+    const duos = Array.from({ length: k }, (_, i) => [i + 1, 25 - i]);
+    const m = formGroups(ids, duos, 6);
+    assert.equal(m.size, 25);
+    for (const [a, b] of duos) assert.equal(m.get(a), m.get(b));
+    assert.deepEqual(sizes(m).sort(), [4, 4, 4, 4, 4, 5]);
+  }
+  // binôme d'un autre créneau, ou personne déjà en binôme : ignoré
+  assert.deepEqual([...formGroups([1, 2, 3], [[1, 99], [2, 3], [3, 1]], 3)], [[2, 1], [3, 1], [1, 2]]);
+});
+
+test('binômes : seulement après publication, avant la date limite et la formation des groupes', () => {
+  const D = cleanDuoRules({ open: true, until: '2027-01-10T19:00:00Z' }); const p = { slot_id: 1, group_no: null };
+  const t = Date.parse('2027-01-10T18:59:00Z');
+  assert.equal(jpDuoWindow(cleanDuoRules(null), true, p, t).ok, false);
+  assert.equal(jpDuoWindow(D, true, p, t).ok, true);
+  assert.equal(jpDuoWindow(D, false, p, t).ok, false);
+  assert.equal(jpDuoWindow(D, true, { slot_id: 1, group_no: 2 }, t).ok, false);
+  assert.equal(jpDuoWindow(D, true, { slot_id: null }, t).ok, false);
+  assert.equal(jpDuoWindow(D, true, p, t + 60e3).ok, false);
 });

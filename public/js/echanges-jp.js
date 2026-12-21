@@ -54,6 +54,7 @@ export async function swapSection(root, reload) {
       <div class="swap-opts">${S.options.map((s) => `<label class="check"><input type="checkbox" value="${s.id}"><span><strong>${esc(name(s))}</strong><br><span class="small muted">${conv(s)}</span></span></label>`).join('')}</div>
       <div class="row" style="margin-top:12px"><button class="primary" id="x-post">Publier ma demande</button><button class="small quiet" id="x-private">Créer seulement un code pour un ami</button></div></details>`;
   root.innerHTML = `<h2>Échanger mon créneau</h2>
+    ${S.duo ? '<p class="alert info">Tu es en binôme : si tu échanges ton créneau, le binôme est annulé.</p>' : ''}
     ${S.board.length ? `<h3>${S.board.length > 1 ? `${S.board.length} personnes cherchent` : 'Une personne cherche'} ton créneau</h3>
       <div class="swap-board">${S.board.map((o) => `<div class="swap-card match" style="grid-template-columns:1fr auto"><div><div class="small muted">Tu aurais à la place</div><strong>${esc(name(o.from))}</strong><div class="small muted">${conv(o.from)}</div></div>
         <div class="acts"><button class="primary small" data-accept="${esc(o.code)}" data-slot="${esc(`${name(o.from)}, ${conv(o.from)}`)}">Accepter l'échange</button></div></div>`).join('')}</div>` : ''}
@@ -64,7 +65,7 @@ export async function swapSection(root, reload) {
   const $ = (s) => root.querySelector(s);
   const act = async (fn, msg) => { try { await fn(); toast(msg); reload(); } catch (e) { toast(e.message, 'error'); } };
   const accept = (b) => b.addEventListener('click', () => {
-    if (!confirmBox(`Échanger ton créneau ? Tu passes tout de suite au ${b.dataset.slot}, et tu perds ton créneau actuel.`)) return;
+    if (!confirmBox(`Échanger ton créneau ? Tu passes tout de suite au ${b.dataset.slot}, et tu perds ton créneau actuel.${S.duo ? ' Ton binôme sera annulé.' : ''}`)) return;
     b.disabled = true;
     act(() => api('/me/journee/echanges/accept', { method: 'POST', body: { code: b.dataset.accept } }), 'Échange fait').finally(() => { b.disabled = false; });
   });
