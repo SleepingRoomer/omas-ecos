@@ -169,7 +169,7 @@ export async function intervenantsTab(box, jp) {
         ${people.map((p) => `<tr data-p="${p.id}"><td><strong>${esc(name(p))}</strong><div class="small muted">${esc(p.status || '')}${p.specialty ? `, ${esc(p.specialty)}` : ''}</div>
           <div class="small muted">${esc(p.email)}${p.phone ? `, ${esc(p.phone)}` : ''}</div>${p.note ? `<div class="small">${esc(p.note)}</div>` : ''}</td>
           <td class="small">${p.slots.map((id) => slots.find((x) => x.id === id)).filter(Boolean).map((x) => esc(slotLabel(x))).join('<br>')}</td>
-          <td class="small">${p.ateliers.map((c) => (c === 'any' ? 'Peu importe' : esc(ateliers.find((a) => a.code === c)?.title || c))).join(', ')}</td>
+          <td class="small">${p.ateliers.map((c) => (c === 'any' ? 'Peu importe' : esc(ateliers.find((a) => a.code === c)?.title || c))).join(', ') || '<span class="faint">geste supprimé, à recontacter</span>'}</td>
           <td class="small">${slots.flatMap((x) => placedIn(x.id, p.id).map((c) => `${esc(slotLabel(x))} : ${esc(ateliers.find((a) => a.code === c)?.title || c)}`)).join('<br>') || '<span class="faint">non</span>'}</td>
           <td><button class="small quiet danger" data-del>Retirer</button></td></tr>`).join('')}</tbody></table></div>`
       : '<p class="panel">Personne pour l\'instant. Ouvre les inscriptions et partage le lien.</p>'}`;

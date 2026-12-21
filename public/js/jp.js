@@ -125,9 +125,15 @@ async function ateliersTab(box, jp) {
         <td style="min-width:220px"><strong>${esc(a.title || 'Sans titre')}</strong>${a.discipline ? `<div class="small muted">${disc(a.discipline)}</div>` : ''}</td>
         <td>${sel('author_id', a.author_id, 'Référent')}</td><td>${sel('reviewer_id', a.reviewer_id, 'Relecteur')}</td>
         <td style="min-width:140px"><select data-f="status" aria-label="Étape">${Object.entries(JP_STATUSES).map(([k, l]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${l}</option>`).join('')}</select>${jpRail(a.status)}</td>
-        <td><a class="btn small" href="#/atelier/${a.id}">Ouvrir</a></td></tr>`).join('')}</tbody></table></div>
+        <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn small" href="#/atelier/${a.id}">Ouvrir</a><button class="small quiet" data-delat aria-label="Supprimer l'atelier ${esc(a.title || 'sans titre')}">Supprimer</button></div></td></tr>`).join('')}</tbody></table></div>
     <div class="row" style="margin-top:12px"><a class="btn" href="#/admin/jp/${jp.id}/affiches" target="_blank">Imprimer les affiches des ateliers</a></div>
-    <p class="small muted">Le pictogramme s'affiche partout à la place du code, avec le numéro de l'atelier. Le référent est l'un des animateurs de l'atelier : il prépare la fiche avec les autres, puis l'envoie en relecture. Un atelier inactif sort de la rotation.</p>`;
+    <p class="small muted">Le pictogramme s'affiche partout à la place du code, avec le numéro de l'atelier. Le référent est l'un des animateurs de l'atelier : il prépare la fiche avec les autres, puis l'envoie en relecture. Un atelier inactif sort de la rotation mais garde sa fiche ; un atelier supprimé est perdu. Dans les deux cas, les groupes déjà formés sont à refaire.</p>`;
+  box.querySelectorAll('[data-delat]').forEach((b) => b.addEventListener('click', async () => {
+    const a = ats.find((x) => String(x.id) === b.closest('tr').dataset.id);
+    if (!confirmBox(`Supprimer définitivement « ${a.title || 'Sans titre'} » ? Sa fiche et ses commentaires sont perdus, et les intervenants placés dessus sont libérés.${a.active ? ' Les groupes déjà formés seront à refaire.' : ''}\n\nPour le retirer sans perdre la fiche, décoche plutôt « actif ».`)) return;
+    b.disabled = true;
+    try { await api(`/ateliers/${a.id}`, { method: 'DELETE' }); toast('Atelier supprimé'); ateliersTab(box, jp); } catch (err) { b.disabled = false; toast(err.message, 'error'); }
+  }));
   box.querySelectorAll('tr[data-id] [data-f]').forEach((i) => i.addEventListener('change', async () => {
     const f = i.dataset.f;
     const v = i.type === 'checkbox' ? (i.checked ? 1 : 0) : i.value;
