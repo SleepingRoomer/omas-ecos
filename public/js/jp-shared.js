@@ -245,6 +245,33 @@ export function benevoleCover(posts, slots, rows) {
   return { seats, filled, bySlot };
 }
 
+// ---------- vœux de créneau des inscrits ----------
+// 2 = idéal, 1 = possible, 0 = impossible, par identifiant de créneau. Sans vœux enregistrés, tout est possible.
+// Réglages gardés dans settings (clé `jp_wishes:<id>`). Sans réglages, la journée n'utilise pas les vœux : tout se passe
+// comme avant et chacun voit son créneau dès qu'il est placé.
+export function cleanWishRules(r) {
+  if (!r || typeof r !== 'object') return null;
+  const int = (v, d, min) => { const n = Math.round(Number(v)); return v === '' || v == null || !Number.isFinite(n) ? d : Math.max(min, n); };
+  const until = r.until && !Number.isNaN(new Date(r.until).getTime()) ? new Date(r.until).toISOString() : '';
+  return { open: !!r.open, until, min: int(r.min, 2, 1), max_ideal: int(r.max_ideal, 2, 0), capacity: int(r.capacity, 0, 0), published: !!r.published };
+}
+export const jpWishesOpen = (rules, now = Date.now()) => !!rules?.open && !rules.published && (!rules.until || now < new Date(rules.until).getTime());
+// Le créneau reste caché à l'inscrit tant que l'attribution n'est pas publiée
+export const jpSlotVisible = (rules) => !rules || rules.published;
+// Places par créneau : le nombre fixé par les organisateurs, sinon des effectifs égaux
+export const jpCapacity = (rules, nPeople, nSlots) => rules?.capacity || Math.ceil(nPeople / Math.max(1, nSlots));
+
+export function checkJpWishes(slots, rules, wishes) {
+  const w = Object.fromEntries(slots.map((s) => [s.id, [0, 1, 2].includes(wishes?.[s.id]) ? wishes[s.id] : 1]));
+  const ideal = slots.filter((s) => w[s.id] === 2).length;
+  const ok = slots.filter((s) => w[s.id] >= 1).length;
+  const min = Math.min(rules.min, slots.length);
+  const errors = [];
+  if (ok < min) errors.push(`Laisse au moins ${min} créneau${min > 1 ? 'x' : ''} en idéal ou possible (tu en as ${ok}).`);
+  if (rules.max_ideal && ideal > rules.max_ideal) errors.push(`Choisis au plus ${rules.max_ideal} créneau${rules.max_ideal > 1 ? 'x' : ''} en idéal (tu en as ${ideal}).`);
+  return { wishes: w, ideal, ok, min, errors };
+}
+
 // ---------- vue d'ensemble d'une journée procédure ----------
 // Les étapes de préparation, dans l'ordre où on les fait, avec où en est chacune.
 // state : 'done' (terminé), 'todo' (il reste quelque chose à faire), 'wait' (rien à faire pour l'instant).

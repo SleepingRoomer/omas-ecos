@@ -1,0 +1,44 @@
+// Vœux de créneau des journées procédure : règles, ouverture, visibilité et attribution
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity } from '../public/js/jp-shared.js';
+import { solve } from '../public/js/matching.js';
+
+const SLOTS = [{ id: 11 }, { id: 12 }, { id: 13 }, { id: 14 }];
+const R = cleanWishRules({ open: true, until: '2027-01-05T19:00:00Z' });
+
+test('règles : deux créneaux possibles au moins, deux idéaux au plus, le reste possible par défaut', () => {
+  assert.match(checkJpWishes(SLOTS, R, { 11: 0, 12: 0, 13: 0 }).errors.join(), /au moins 2/);
+  assert.match(checkJpWishes(SLOTS, R, { 11: 2, 12: 2, 13: 2 }).errors.join(), /au plus 2/);
+  assert.deepEqual(checkJpWishes(SLOTS, R, { 11: 2, 12: 0, 13: 0 }).errors, []);
+  assert.deepEqual(checkJpWishes(SLOTS, R, null).wishes, { 11: 1, 12: 1, 13: 1, 14: 1 });
+  assert.deepEqual(checkJpWishes(SLOTS, R, { 11: 9, 99: 2 }).wishes, { 11: 1, 12: 1, 13: 1, 14: 1 });
+});
+
+test('ouverture : fermée à la date limite et dès la publication', () => {
+  const before = Date.parse('2027-01-05T18:59:00Z');
+  assert.equal(jpWishesOpen(R, before), true);
+  assert.equal(jpWishesOpen(R, before + 6e4), false);
+  assert.equal(jpWishesOpen({ ...R, published: true }, before), false);
+  assert.equal(jpWishesOpen(null, before), false);
+});
+
+test('créneau caché tant que rien n\'est publié, sauf pour une journée sans vœux', () => {
+  assert.equal(jpSlotVisible(null), true);
+  assert.equal(jpSlotVisible(R), false);
+  assert.equal(jpSlotVisible({ ...R, published: true }), true);
+});
+
+test('attribution de 98 inscrits sur quatre créneaux : tous placés, effectifs tenus, aucun impossible évitable', () => {
+  const cap = jpCapacity(R, 98, 4);
+  assert.equal(cap, 25);
+  const people = Array.from({ length: 98 }, (_, i) => ({ id: i + 1, given: i < 80,
+    w: checkJpWishes(SLOTS, R, i < 80 ? { 11: 2, 12: 1, 13: i % 3 ? 1 : 0, 14: i % 2 ? 1 : 0 } : null).wishes }));
+  const a = solve(SLOTS.map((s) => String(s.id)), people, cap, 7);
+  assert.equal(a.stats.placed, 98);
+  assert.equal(a.stats.impossible, 0);
+  assert.equal(a.stats.ideal, 25);
+  assert.equal(a.stats.withWishes, 80);
+  const per = {}; for (const k of a.result.values()) per[k] = (per[k] || 0) + 1;
+  assert.ok(Object.values(per).every((n) => n <= cap));
+});

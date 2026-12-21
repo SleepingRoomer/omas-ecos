@@ -20,9 +20,12 @@ function rng(seed) {
 const COST = { 2: 0, 1: 10, 0: 1000 };
 
 export function assign(planning, candidates, capacity, seed) {
-  const keys = seriesKeys(planning);
+  return solve(seriesKeys(planning), candidates.map((c) => ({ id: c.id, given: !!c.wishes, w: checkWishes(planning, c.wishes ? JSON.parse(c.wishes) : null).wishes })), capacity, seed);
+}
+
+// Cœur du calcul, commun aux ECOS et aux journées procédure : people = [{ id, given, w: { <clé>: 0, 1 ou 2 } }]
+export function solve(keys, people, capacity, seed) {
   const rand = rng(seed);
-  const people = candidates.map((c) => ({ id: c.id, w: checkWishes(planning, c.wishes ? JSON.parse(c.wishes) : null).wishes }));
   // graphe : 0 = source, 1..n = étudiants, n+1..n+k = séries, n+k+1 = puits
   const n = people.length; const k = keys.length; const S = 0; const T = n + k + 1; const N = T + 1;
   const to = []; const cap = []; const cost = []; const head = new Array(N).fill(-1); const next = [];
@@ -66,7 +69,7 @@ export function assign(planning, candidates, capacity, seed) {
     stats: {
       total: n, placed: result.size,
       ideal: levels.filter((l) => l === 2).length, possible: levels.filter((l) => l === 1).length, impossible: levels.filter((l) => l === 0).length,
-      withWishes: candidates.filter((c) => c.wishes).length,
+      withWishes: people.filter((p) => p.given).length,
       idealWanted: people.filter((p) => Object.values(p.w).includes(2)).length,
     },
   };

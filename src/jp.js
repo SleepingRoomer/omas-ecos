@@ -1,5 +1,6 @@
 // Journées procédure : routes de l'API
-import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES } from '../public/js/jp-shared.js';
+import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible } from '../public/js/jp-shared.js';
+import { loadWishRules, wishRulesKey, myWishes } from './voeux-jp.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -85,6 +86,7 @@ export function registerJp(app, h) {
   app.delete('/jp/:id', need('admin'), async (c) => {
     await run(c.env.DB, 'DELETE FROM jp_days WHERE id = ?', c.req.param('id'));
     await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', breaksKey(c.req.param('id')));
+    await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', wishRulesKey(c.req.param('id')));
     return c.json({ ok: true });
   });
 
@@ -345,12 +347,14 @@ export function registerJp(app, h) {
     const p = await one(db, 'SELECT * FROM jp_participants WHERE id = ?', c.get('session').subject_id);
     if (!p) throw httpError(404, 'Inscription introuvable');
     const P = await plan(db, p.jp_id);
-    const slot = P.slots.find((s) => s.id === p.slot_id);
+    const rules = await loadWishRules(db, p.jp_id);
+    const slot = jpSlotVisible(rules) ? P.slots.find((s) => s.id === p.slot_id) : null; // caché tant que l'attribution n'est pas publiée
     const full = (await all(db, 'SELECT code, title, discipline, content FROM jp_ateliers WHERE jp_id = ? AND active = 1 ORDER BY position, code', p.jp_id))
       .map((a) => ({ ...a, content: normalizeAtelier(parse(a.content, {})) }));
     const showPlan = !!P.jp.show_planning && slot && p.group_no;
     return c.json({
-      participant: { first_name: p.first_name, last_name: p.last_name, group: p.group_no },
+      participant: { first_name: p.first_name, last_name: p.last_name, group: slot ? p.group_no : null },
+      wishes: myWishes(rules, P.slots, p),
       jp: { name: P.jp.name, keypoints_published: !!P.jp.keypoints_published, atelier_minutes: P.jp.atelier_minutes },
       slot: slot ? { day: slot.day, start_time: slot.start_time, end: slot.end, convocation: slot.convocation } : null,
       parcours: showPlan ? slot.turns.map((t) => { const a = full[t.by_group[p.group_no - 1]]; return { start: t.start, end: t.end, code: a.code, emoji: a.content.emoji, title: a.title, discipline: a.discipline }; }) : null,
