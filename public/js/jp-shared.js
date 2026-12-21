@@ -4,6 +4,19 @@ export const JP_STATUSES = { redaction: 'Rédaction', relecture: 'Relecture', va
 
 // Pictogrammes proposés pour illustrer un atelier
 export const ATELIER_EMOJIS = ['🪡', '🧤', '💉', '👂', '👁️', '🎀', '♂️', '🫀', '⚡', '🫁', '🧠', '🦴', '🩸', '🩺', '🩻', '🧪', '💊', '🌡️', '🩹', '🧷', '👶', '🤰', '🦷', '🚑'];
+// Numéros à suivre : les ateliers actifs de P1 à Pn dans l'ordre de la rotation, puis les inactifs.
+// Rend { <ancien code>: <nouveau code> } pour ceux qui changent, vide si tout est déjà en ordre.
+export function renumberAteliers(ateliers) {
+  const no = (a) => Number(String(a.code).replace(/\D/g, '')) || 0;
+  const order = [...ateliers].sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.position - b.position || no(a) - no(b));
+  return Object.fromEntries(order.map((a, i) => [a.code, `P${i + 1}`]).filter(([from, to]) => from !== to));
+}
+// Placement des intervenants (jp_slots.animators) avec les nouveaux codes
+export function renameAnimators(animators, map) {
+  const ren = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [Object.hasOwn(map, k) ? map[k] : k, v]));
+  const { _ids, ...names } = animators || {};
+  return { ...ren(names), ...(_ids ? { _ids: ren(_ids) } : {}) };
+}
 export const atelierNo = (code) => String(code || '').replace(/\D/g, '') || String(code || '');
 
 export function emptyAtelier() {

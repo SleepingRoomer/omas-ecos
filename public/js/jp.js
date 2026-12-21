@@ -1,6 +1,6 @@
 import { api, esc, nl, toast, fmt, frDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
-import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, jpSteps, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
+import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, renumberAteliers, jpSteps, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
 
 const link = (code) => `${location.origin}/#/?role=etudiant&code=${code}`;
@@ -116,6 +116,7 @@ async function ateliersTab(box, jp) {
       <div><div class="v">${ats.filter((a) => a.active && a.status === 'validee').length}<span class="faint"> / ${n}</span></div><div class="l">fiches validées</div></div>
       <div><div class="v">${minutesLabel(n, jp.atelier_minutes, jp.transition_minutes)}</div><div class="l">par créneau : ${n} ateliers de ${jp.atelier_minutes} min, ${jp.transition_minutes} min pour changer</div></div>
     </div>
+    ${Object.keys(renumberAteliers(ats)).length ? '<p class="alert warn row between"><span>Les numéros des ateliers ne se suivent pas.</span><button class="small" id="renum">Renuméroter</button></p>' : ''}
     <div class="row" style="margin:0 0 12px"><span class="spacer"></span><button id="add" class="small">Ajouter un atelier</button></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Atelier</th><th>Pictogramme</th><th>Fiche</th><th>Référent</th><th>Relecture</th><th>Étape</th><th></th></tr></thead>
@@ -127,7 +128,10 @@ async function ateliersTab(box, jp) {
         <td style="min-width:140px"><select data-f="status" aria-label="Étape">${Object.entries(JP_STATUSES).map(([k, l]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${l}</option>`).join('')}</select>${jpRail(a.status)}</td>
         <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn small" href="#/atelier/${a.id}">Ouvrir</a><button class="small quiet" data-delat aria-label="Supprimer l'atelier ${esc(a.title || 'sans titre')}">Supprimer</button></div></td></tr>`).join('')}</tbody></table></div>
     <div class="row" style="margin-top:12px"><a class="btn" href="#/admin/jp/${jp.id}/affiches" target="_blank">Imprimer les affiches des ateliers</a></div>
-    <p class="small muted">Le pictogramme s'affiche partout à la place du code, avec le numéro de l'atelier. Le référent est l'un des animateurs de l'atelier : il prépare la fiche avec les autres, puis l'envoie en relecture. Un atelier inactif sort de la rotation mais garde sa fiche ; un atelier supprimé est perdu. Dans les deux cas, les groupes déjà formés sont à refaire.</p>`;
+    <p class="small muted">Le pictogramme s'affiche partout à la place du code, avec le numéro de l'atelier. Le référent est l'un des animateurs de l'atelier : il prépare la fiche avec les autres, puis l'envoie en relecture. Un atelier inactif sort de la rotation mais garde sa fiche ; un atelier supprimé est perdu. Dans les deux cas, les numéros se remettent à la suite (réimprime les affiches si besoin) et les groupes déjà formés sont à refaire.</p>`;
+  box.querySelector('#renum')?.addEventListener('click', async () => {
+    try { await api(`/jp/${jp.id}/ateliers/renumber`, { method: 'POST' }); toast('Ateliers renumérotés'); ateliersTab(box, jp); } catch (err) { toast(err.message, 'error'); }
+  });
   box.querySelectorAll('[data-delat]').forEach((b) => b.addEventListener('click', async () => {
     const a = ats.find((x) => String(x.id) === b.closest('tr').dataset.id);
     if (!confirmBox(`Supprimer définitivement « ${a.title || 'Sans titre'} » ? Sa fiche et ses commentaires sont perdus, et les intervenants placés dessus sont libérés.${a.active ? ' Les groupes déjà formés seront à refaire.' : ''}\n\nPour le retirer sans perdre la fiche, décoche plutôt « actif ».`)) return;
