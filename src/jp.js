@@ -1,5 +1,5 @@
 // Journées procédure : routes de l'API
-import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible } from '../public/js/jp-shared.js';
+import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators } from '../public/js/jp-shared.js';
 import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey } from './voeux-jp.js';
 
 export function registerJp(app, h) {
@@ -117,6 +117,30 @@ export function registerJp(app, h) {
     return c.json({ id: r.meta.last_row_id });
   });
 
+  // Remet les numéros à la suite, sans trou. Le code sert aussi de clé aux intervenants (placements et souhaits) : tout suit,
+  // en une seule transaction. Codes provisoires d'abord, car (jp_id, code) est unique.
+  async function renumber(db, jpId) {
+    const list = await all(db, 'SELECT id, code, position, active FROM jp_ateliers WHERE jp_id = ?', jpId);
+    const map = renumberAteliers(list);
+    const moved = list.filter((a) => Object.hasOwn(map, a.code));
+    if (!moved.length) return 0;
+    const stmts = [
+      ...moved.map((a) => db.prepare('UPDATE jp_ateliers SET code = ? WHERE id = ?').bind(`tmp-${a.id}`, a.id)),
+      ...moved.map((a) => db.prepare('UPDATE jp_ateliers SET code = ? WHERE id = ?').bind(map[a.code], a.id)),
+    ];
+    for (const s of await all(db, 'SELECT id, animators FROM jp_slots WHERE jp_id = ?', jpId)) {
+      const next = JSON.stringify(renameAnimators(parse(s.animators, {}), map));
+      if (next !== s.animators) stmts.push(db.prepare('UPDATE jp_slots SET animators = ? WHERE id = ?').bind(next, s.id));
+    }
+    for (const i of await all(db, 'SELECT id, ateliers FROM jp_intervenants WHERE jp_id = ?', jpId).catch(() => [])) {
+      const next = JSON.stringify(parse(i.ateliers, []).map((x) => (Object.hasOwn(map, x) ? map[x] : x)));
+      if (next !== i.ateliers) stmts.push(db.prepare('UPDATE jp_intervenants SET ateliers = ? WHERE id = ?').bind(next, i.id));
+    }
+    await batch(db, stmts);
+    return moved.length;
+  }
+  app.post('/jp/:id/ateliers/renumber', need('admin'), async (c) => c.json({ moved: await renumber(c.env.DB, c.req.param('id')) }));
+
   app.patch('/ateliers/:id', need('admin'), async (c) => {
     const b = await c.req.json();
     if (b.status && !JP_STATUSES[b.status]) throw httpError(400, 'Statut inconnu');
@@ -129,6 +153,7 @@ export function registerJp(app, h) {
     const a = 'active' in b ? await one(c.env.DB, 'SELECT jp_id, active FROM jp_ateliers WHERE id = ?', c.req.param('id')) : null;
     if (a && !!a.active !== !!b.active) await run(c.env.DB, 'UPDATE jp_participants SET group_no = NULL WHERE jp_id = ?', a.jp_id);
     if (sets.length) await run(c.env.DB, `UPDATE jp_ateliers SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`, ...vals, c.req.param('id'));
+    if (a && !!a.active !== !!b.active) await renumber(c.env.DB, a.jp_id);
     return c.json({ ok: true });
   });
 
@@ -150,6 +175,7 @@ export function registerJp(app, h) {
     }
     if (a.active) stmts.push(db.prepare('UPDATE jp_participants SET group_no = NULL WHERE jp_id = ?').bind(a.jp_id));
     await batch(db, stmts);
+    await renumber(db, a.jp_id);
     return c.json({ ok: true });
   });
 
