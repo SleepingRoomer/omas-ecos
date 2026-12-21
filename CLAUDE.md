@@ -25,7 +25,7 @@ INES (Interface numérique d'ECOS et de simulation) est la plateforme des ECOS b
 - Saisie des grilles : ouverte d'après le planning (une heure avant la première convocation du jour, trois quarts d'heure après le dernier tour), ou forcée par `planning.eval_mode` ('auto', 'open', 'closed'). Détail des grilles retenu jusqu'à la fin de la dernière série (`planning.details_embargo`). Tout passe par `src/state.js` (`examState`, `loadExamState`) : ne plus lire `exams.eval_open` directement.
 - E-mails : Brevo, un appel pour 200 destinataires, journal dans `mail_log`. Sans clé, rien ne part et le site fonctionne quand même.
 - Vidéos des stations (`src/media.js`) : un document de station peut être une vidéo (MP4, MOV, WebM, 95 Mo au plus, limite d'envoi de la formule gratuite). Elle va dans R2 (binding `MEDIA`, bucket `omas-ecos-videos` en juridiction UE, créé le 2026-12-12, d'où `"jurisdiction": "eu"` dans `wrangler.jsonc`), la ligne `station_files` garde la clé (`r2_key`, migration 0016) et `data` reste vide. Envoi en flux (`FixedLengthStream`), lecture avec requêtes partielles (Range, indispensables sur iPad). Une station reprise depuis la banque partage la vidéo : rien n'est effacé dans R2 à la volée, la tâche du soir (`sweepMedia`) retire les vidéos que plus aucune ligne ne cite.
-- Hors connexion : `public/sw.js`. Changer le nom du cache (`ines-v33` aujourd'hui) quand les fichiers du front changent beaucoup.
+- Hors connexion : `public/sw.js`. Changer le nom du cache (`ines-v34` aujourd'hui) quand les fichiers du front changent beaucoup.
 - Sécurité : `public/_headers` (CSP stricte : pas de script ni de police externes, pas de gestionnaire `onclick` en ligne).
 
 ## Identité (charte complète dans le projet claude.ai « OMAS », document `claude/INES_charte.md`)
@@ -113,6 +113,7 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 ## Vœux de créneau des journées procédure
 - `src/voeux-jp.js`, `public/js/voeux-jp.js`, migration 0018 (`jp_participants.wishes`, `wishes_at`). Panneau en haut de l'onglet Inscrits et créneaux, formulaire dans l'espace de l'inscrit. Règles dans jp-shared.js (`cleanWishRules`, `checkJpWishes`, testées), calcul commun avec les ECOS (`solve` dans matching.js).
 - Réglages dans `settings`, clé `jp_wishes:<id>`. Sans cette ligne, la journée n'utilise pas les vœux et chacun voit son créneau dès qu'il est placé. Avec elle, le créneau reste caché jusqu'à la publication (`jpSlotVisible`).
+- Lieu de la journée : `settings`, clé `jp_place:<id>` (onglet Réglages), montré à l'inscrit et dans les e-mails des vœux. L'heure de fin affichée vient de `rotation`, donc du nombre d'ateliers actifs et des pauses.
 - E-mails envoyés seulement sur clic : `voeux_invitation` et `voeux_creneau` (une fois par inscrit, `mail_log.ref` = `jpp<id>`, plus le créneau pour l'annonce), `voeux_relance` (sans réponse).
 
 ## Règles métier à ne pas casser

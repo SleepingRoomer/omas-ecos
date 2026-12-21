@@ -13,7 +13,7 @@ const many = (n, one, plural) => `${n} ${n > 1 ? plural : one}`;
 
 // ---------- organisateurs ----------
 export async function wishesPanel(root, jp, slots, active, reload) {
-  const V = await api(`/jp/${jp.id}/voeux`);
+  const [V, plan] = await Promise.all([api(`/jp/${jp.id}/voeux`), api(`/jp/${jp.id}/plan`)]);
   if (V.missing_migration) {
     root.innerHTML = '<div class="panel"><h2>Vœux de créneau</h2><p class="alert warn">Il reste à coller la migration 0018 dans la console D1 (voir État du système) avant de pouvoir ouvrir les vœux.</p></div>';
     return;
@@ -30,6 +30,10 @@ export async function wishesPanel(root, jp, slots, active, reload) {
   root.innerHTML = `<details class="panel" ${R.published ? '' : 'open'}><summary style="cursor:pointer"><strong>Vœux de créneau</strong>
       <span class="pill ${R.published ? 'ok' : 'warn'}" style="margin-left:8px">${state}</span></summary>
     <p class="small muted">Chaque inscrit indique pour chaque créneau s'il est idéal, possible ou impossible. L'attribution évite les impossibles, donne un créneau idéal au plus grand nombre et tire au sort les égalités. L'ordre de réponse ne compte pas.</p>
+    <h3>Ce que voient les inscrits</h3>
+    ${jp.place ? `<p class="small"><strong>Lieu :</strong> ${esc(jp.place)} (<a href="#/admin/jp/${jp.id}/reglages">modifier</a>)</p>`
+    : `<p class="alert warn">Aucun lieu indiqué : ajoute au moins la ville dans <a href="#/admin/jp/${jp.id}/reglages">Réglages</a> avant d'écrire aux inscrits.</p>`}
+    <p class="small"><strong>${many(plan.ateliers.length, 'atelier actif', 'ateliers actifs')}</strong> de ${jp.atelier_minutes} min : ${plan.slots.map((s) => `${esc(frDate(s.day))} ${hm(s.start_time)} à ${hm(s.end)}`).join(' ; ')}. L'heure de fin suit le nombre d'ateliers cochés « actif » dans l'onglet <a href="#/admin/jp/${jp.id}/ateliers">Ateliers</a>.</p>
     <h3>1. Ouvrir les vœux</h3>
     <div class="row" style="align-items:flex-end;gap:14px">
       <div><label for="v-until" style="margin-top:0">Jusqu'au</label><input id="v-until" type="datetime-local" value="${esc(localInput(R.until))}"></div>
@@ -107,27 +111,39 @@ export async function wishesPanel(root, jp, slots, active, reload) {
 }
 
 // ---------- espace de l'inscrit ----------
-export function wishForm(root, W) {
+// Le principe, la modification des vœux et la suite : même texte avant et après la date limite
+const wishHelp = (W, until, open) => `<details class="guide" ${open ? 'open' : ''}><summary><span><strong>Comment ça marche ?</strong><span class="small muted">Répondre, changer d'avis, et la suite</span></span></summary>
+  <div class="fold">
+    <p><strong>Répondre.</strong> « Idéal » : le créneau que tu préfères. « Possible » : tu peux venir. « Impossible » : tu as une vraie contrainte (cours, stage, garde). Plus tu laisses de créneaux possibles, plus il est facile de placer tout le monde.</p>
+    <p><strong>Changer tes vœux.</strong> Autant de fois que tu veux${until ? ` jusqu'au ${esc(until)}` : ' tant que les vœux sont ouverts'} : reviens ici avec le même lien ou le même code, modifie, puis enregistre. Seul ton dernier enregistrement compte, et répondre en premier ne donne pas d'avantage. Ensuite, les vœux ne sont plus modifiables.</p>
+    <p><strong>L'attribution.</strong> On évite au mieux tes impossibles et on donne un créneau idéal au plus grand nombre ; un tirage au sort départage les égalités. Un vœu n'est donc pas une garantie. Sans réponse, tu es placé sur n'importe quel créneau.</p>
+    <p style="margin-bottom:0"><strong>Après.</strong> Ton créneau s'affiche ici une fois publié. Si tu as un vrai empêchement à ce moment-là, réponds vite à l'e-mail des organisateurs : ils cherchent une solution selon les places restantes.</p>
+  </div></details>`;
+
+export function wishForm(root, W, jp = {}) {
   const draft = { ...W.mine };
   if (!W.open) {
     root.innerHTML = `<div class="panel"><h2 style="margin-top:0">Ton créneau</h2><p>${W.published ? 'Ton créneau n\'est pas encore fixé : écris aux organisateurs si rien ne change d\'ici quelques jours.'
-      : `${W.saved_at ? 'Tes vœux sont enregistrés. ' : ''}Les organisateurs préparent l'attribution : ton créneau s'affichera ici dès qu'il sera publié.`}</p></div>`;
+      : `${W.saved_at ? 'Tes vœux sont enregistrés. ' : ''}Les organisateurs préparent l'attribution : ton créneau s'affichera ici dès qu'il sera publié.`}</p></div>${W.published ? '' : wishHelp(W, null, false)}`;
     return;
   }
+  let help = false; // garde l'explication ouverte ou fermée quand le formulaire se redessine
   const until = W.until ? new Date(W.until).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : null;
   const draw = () => {
     const c = checkJpWishes(W.slots, W, draft);
     const byDay = {};
     W.slots.forEach((s) => { (byDay[s.day] ??= []).push(s); });
     root.innerHTML = `<h2>Tes vœux de créneau</h2><div class="panel">
-      <p style="margin-top:0">Ta place est réservée. Dis-nous, pour chaque créneau, s'il est <strong>idéal</strong>, <strong>possible</strong> ou <strong>impossible</strong> pour toi. On évite au mieux tes impossibles et on donne un créneau idéal au plus grand nombre ; un tirage au sort départage les égalités. L'ordre de réponse ne compte pas.</p>
-      <p class="small muted">Garde « impossible » pour les vraies contraintes (cours, stage, garde).${until ? ` Tu peux changer d'avis jusqu'au ${esc(until)}.` : ''}</p>
+      <p style="margin-top:0">Ta place est réservée. Dis-nous, pour chaque créneau, s'il est <strong>idéal</strong>, <strong>possible</strong> ou <strong>impossible</strong> pour toi.${until ? ` Tu peux changer d'avis jusqu'au <strong>${esc(until)}</strong>.` : ''}</p>
+      ${jp.n_ateliers ? `<p>Tu viens pour <strong>un seul créneau</strong>, pendant lequel tu fais ${jp.n_ateliers > 1 ? `les <strong>${jp.n_ateliers} ateliers</strong>` : 'l\'atelier'} (${jp.atelier_minutes} min chacun).</p>` : ''}
+      ${wishHelp(W, until, help)}
       ${Object.entries(byDay).map(([d, list]) => `<h3>${esc(frDate(d))}</h3>${list.map((s) => `<div class="wish-row"><div><strong>${s.start_time < '12:00' ? 'Matin' : 'Après-midi'}</strong> <span class="small muted">${hm(s.start_time)} à ${hm(s.end)}, convocation à ${hm(s.convocation)}</span></div>
         <div class="wish-seg" role="radiogroup" aria-label="${esc(slotName(s))}">${WISH_LEVELS.map((l) => `<button type="button" role="radio" aria-checked="${draft[s.id] === l.v}" class="${draft[s.id] === l.v ? `on w${l.v}` : ''}" data-key="${s.id}" data-v="${l.v}">${l.l}</button>`).join('')}</div></div>`).join('')}`).join('')}
       ${c.errors.map((e) => `<p class="alert warn">${esc(e)}</p>`).join('')}
       <div class="row" style="margin-top:16px"><button class="primary" id="wish-save" ${c.errors.length ? 'disabled' : ''}>${W.saved_at ? 'Mettre à jour mes vœux' : 'Enregistrer mes vœux'}</button>
         <span class="small muted">Au moins ${c.min} en idéal ou possible${W.max_ideal ? `, au plus ${W.max_ideal} en idéal` : ''}.</span></div>
       <p class="small ${W.saved_at ? 'muted' : ''}" style="margin-bottom:0">${W.saved_at ? `Enregistrés le ${esc(when(W.saved_at))}.` : 'Sans vœux enregistrés, tu seras placé sur n\'importe quel créneau.'}</p></div>`;
+    root.querySelector('details.guide').addEventListener('toggle', (e) => { help = e.target.open; });
     root.querySelectorAll('.wish-seg button').forEach((b) => b.addEventListener('click', () => {
       draft[b.dataset.key] = Number(b.dataset.v); draw();
       root.querySelector(`[data-key="${b.dataset.key}"][data-v="${b.dataset.v}"]`).focus({ preventScroll: true });
