@@ -241,7 +241,7 @@ async function inscritsTab(box, jp) {
       if (map.last_name < 0) { toast('Choisis au moins la colonne du nom', 'error'); return; }
       const out = rows.slice(1).map((r) => Object.fromEntries(FIELDS.map(([f]) => [f, map[f] >= 0 ? (r[map[f]] || '').trim() : ''])));
       const res = await api(`/jp/${jp.id}/participants`, { method: 'POST', body: { rows: out } });
-      toast(`${res.imported} inscrits importés`); reload();
+      toast(`${res.imported} inscrits importés${res.mail ? `, ${res.mail.sent} codes envoyés par e-mail` : ''}`); reload();
     });
   };
   box.querySelector('#jfile').addEventListener('change', async (e) => { const f = e.target.files[0]; if (f) onText(await f.text()); });

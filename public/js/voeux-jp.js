@@ -44,6 +44,8 @@ export async function wishesPanel(root, jp, slots, active, reload) {
       ${R.published ? '' : `<button class="small" id="v-save">Enregistrer</button>
       ${open ? '<button class="small" id="v-close">Fermer les vœux</button>' : '<button class="primary" id="v-open">Ouvrir les vœux</button>'}`}
     </div>
+    ${R.published ? '' : `<label class="check" style="margin-top:12px"><input type="checkbox" id="v-auto" ${R.auto_invite === false || (open && !R.auto_invite) ? '' : 'checked'}>
+      <span><strong>Envoyer automatiquement son code à chaque inscrit</strong><br><span class="small muted">Par e-mail, avec le lien vers ses vœux : à l'ouverture, puis à chaque inscrit ajouté tant que les vœux sont ouverts. Une seule fois par personne.${V.mail_ready ? '' : ' Les e-mails ne sont pas configurés : rien ne partira.'}</span></span></label>`}
     ${short ? `<p class="alert warn">${active.length} inscrits pour ${cap * slots.length} places : augmente les places par créneau ou ajoute un créneau.</p>` : ''}
     ${open ? `<h3>2. Prévenir les inscrits</h3>
       ${V.mail_ready ? '' : '<p class="alert warn">Les e-mails ne sont pas configurés : rien ne partira. Tu peux exporter les codes et liens plus bas.</p>'}
@@ -63,12 +65,25 @@ export async function wishesPanel(root, jp, slots, active, reload) {
     <div id="v-preview"></div>` : ''}</details>`;
 
   const $ = (s) => root.querySelector(s);
-  const put = async (body, msg) => { try { await api(`/jp/${jp.id}/voeux`, { method: 'PUT', body }); toast(msg); reload(); } catch (e) { toast(e.message, 'error'); } };
-  const fields = () => ({ until: $('#v-until').value ? new Date($('#v-until').value).toISOString() : '', min: $('#v-min').value, max_ideal: $('#v-max').value, capacity: $('#v-cap').value });
-  $('#v-save')?.addEventListener('click', () => put(fields(), 'Réglages enregistrés'));
+  const put = async (body, msg) => {
+    root.querySelectorAll('button').forEach((b) => { b.disabled = true; }); // un double clic enverrait deux fois les codes
+    try {
+      const { mail: m } = await api(`/jp/${jp.id}/voeux`, { method: 'PUT', body });
+      const bad = m && (m.failed || m.error);
+      toast(`${msg}${m?.sent ? `, ${many(m.sent, 'code envoyé', 'codes envoyés')}` : ''}${bad ? ', mais des e-mails ne sont pas partis : utilise le bouton d\'envoi' : ''}`, bad ? 'error' : undefined);
+    } catch (e) { toast(e.message, 'error'); }
+    reload();
+  };
+  // Avant tout envoi automatique, on annonce combien d'e-mails partent
+  const autoOk = () => {
+    if (!$('#v-auto').checked || !V.mail_ready || !V.pending.auto) return true;
+    return confirmBox(`${many(V.pending.auto, 'inscrit va', 'inscrits vont')} recevoir tout de suite son code par e-mail. Chacun ne le reçoit qu'une fois : vérifie les créneaux, les ateliers et la date limite.${jp.place ? '' : '\n\nAttention : aucun lieu n\'est indiqué.'}\n\nEnvoyer ?`);
+  };
+  const fields = () => ({ until: $('#v-until').value ? new Date($('#v-until').value).toISOString() : '', min: $('#v-min').value, max_ideal: $('#v-max').value, capacity: $('#v-cap').value, auto_invite: $('#v-auto').checked });
+  $('#v-save')?.addEventListener('click', () => { if (!open || autoOk()) put(fields(), 'Réglages enregistrés'); });
   $('#v-open')?.addEventListener('click', () => {
     if (!$('#v-until').value) { toast('Choisis une date limite', 'error'); return; }
-    put({ ...fields(), open: true }, 'Vœux ouverts');
+    if (autoOk()) put({ ...fields(), open: true }, 'Vœux ouverts');
   });
   $('#v-close')?.addEventListener('click', () => { if (confirmBox('Fermer les vœux maintenant ? Les inscrits ne pourront plus répondre.')) put({ open: false }, 'Vœux fermés'); });
   $('#v-hide')?.addEventListener('click', () => { if (confirmBox('Masquer les créneaux ? Les inscrits ne verront plus le leur tant que tu ne republies pas.')) put({ published: false }, 'Créneaux masqués'); });

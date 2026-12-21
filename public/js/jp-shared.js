@@ -269,7 +269,20 @@ export function cleanWishRules(r) {
   if (!r || typeof r !== 'object') return null;
   const int = (v, d, min) => { const n = Math.round(Number(v)); return v === '' || v == null || !Number.isFinite(n) ? d : Math.max(min, n); };
   const until = r.until && !Number.isNaN(new Date(r.until).getTime()) ? new Date(r.until).toISOString() : '';
-  return { open: !!r.open, until, min: int(r.min, 2, 1), max_ideal: int(r.max_ideal, 2, 0), capacity: int(r.capacity, 0, 0), published: !!r.published };
+  return { open: !!r.open, until, min: int(r.min, 2, 1), max_ideal: int(r.max_ideal, 2, 0), capacity: int(r.capacity, 0, 0), published: !!r.published,
+    auto_invite: r.auto_invite == null ? null : !!r.auto_invite }; // null : jamais choisi, donc rien ne part tout seul
+}
+// À qui le code part tout seul : une adresse, pas encore d'envoi réussi (`sent`), et pas un doublon d'un autre inscrit
+// (même nom et même adresse, par exemple après un second import) qui recevrait deux codes.
+export function autoInvitees(people, sent, only = null) {
+  const key = (p) => [p.email, p.last_name, p.first_name].map((x) => String(x || '').trim().toLowerCase()).join('|');
+  const seen = new Set(); const out = [];
+  for (const p of [...people].sort((a, b) => a.id - b.id)) {
+    if (!String(p.email || '').trim()) continue;
+    const twin = seen.has(key(p)); seen.add(key(p));
+    if (!twin && !sent.has(p.id) && (!only || only.has(p.code))) out.push(p);
+  }
+  return out;
 }
 export const jpWishesOpen = (rules, now = Date.now()) => !!rules?.open && !rules.published && (!rules.until || now < new Date(rules.until).getTime());
 // Le créneau reste caché à l'inscrit tant que l'attribution n'est pas publiée

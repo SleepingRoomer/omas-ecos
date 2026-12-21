@@ -1,6 +1,6 @@
 // Journées procédure : routes de l'API
 import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators } from '../public/js/jp-shared.js';
-import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey } from './voeux-jp.js';
+import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey, autoInvite } from './voeux-jp.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -299,7 +299,7 @@ export function registerJp(app, h) {
       ['jp_id', 'last_name', 'first_name', 'email', 'phone', 'faculty', 'year', 'slot_label', 'code'],
       list.map((r, i) => ({ jp_id: Number(c.req.param('id')), last_name: String(r.last_name || '').trim(), first_name: String(r.first_name || '').trim(),
         email: r.email || null, phone: r.phone || null, faculty: r.faculty || null, year: r.year || null, slot_label: r.slot_label || null, code: codes[i] }))));
-    return c.json({ imported: list.length });
+    return c.json({ imported: list.length, mail: list.length ? await autoInvite(c, Number(c.req.param('id')), new Set(codes)) : null });
   });
 
   app.patch('/participants/:id', need('admin'), async (c) => {
@@ -310,7 +310,9 @@ export function registerJp(app, h) {
     }
     if ('slot_id' in b && !('group_no' in b)) sets.push('group_no = NULL');
     if (sets.length) await run(c.env.DB, `UPDATE jp_participants SET ${sets.join(', ')} WHERE id = ?`, ...vals, c.req.param('id'));
-    return c.json({ ok: true });
+    // adresse ajoutée ou corrigée : le code part s'il n'est encore jamais parti
+    const p = b.email ? await one(c.env.DB, 'SELECT jp_id, code FROM jp_participants WHERE id = ?', c.req.param('id')) : null;
+    return c.json({ ok: true, mail: p ? await autoInvite(c, p.jp_id, new Set([p.code])) : null });
   });
 
   app.delete('/participants/:id', need('admin'), async (c) => {

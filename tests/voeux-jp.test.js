@@ -1,7 +1,7 @@
 // Vœux de créneau des journées procédure : règles, ouverture, visibilité et attribution
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity } from '../public/js/jp-shared.js';
+import { cleanWishRules, checkJpWishes, jpWishesOpen, jpSlotVisible, jpCapacity, autoInvitees } from '../public/js/jp-shared.js';
 import { solve } from '../public/js/matching.js';
 
 const SLOTS = [{ id: 11 }, { id: 12 }, { id: 13 }, { id: 14 }];
@@ -41,4 +41,19 @@ test('attribution de 98 inscrits sur quatre créneaux : tous placés, effectifs 
   assert.equal(a.stats.withWishes, 80);
   const per = {}; for (const k of a.result.values()) per[k] = (per[k] || 0) + 1;
   assert.ok(Object.values(per).every((n) => n <= cap));
+});
+
+test('envoi automatique : rien sans choix explicite', () => {
+  assert.equal(cleanWishRules({ open: true }).auto_invite, null);
+  assert.equal(cleanWishRules({ auto_invite: true }).auto_invite, true);
+  assert.equal(cleanWishRules({ auto_invite: false }).auto_invite, false);
+});
+
+test('envoi automatique : une fois par inscrit, sans doublon ni adresse vide', () => {
+  const p = (id, first_name, email, code = `C${id}`) => ({ id, first_name, last_name: 'Test', email, code });
+  const people = [p(1, 'Ana', 'a@x.fr'), p(2, 'Bob', 'a@x.fr'), p(3, 'Cléo', ''), p(4, 'ana', 'A@x.fr '), p(5, 'Dan', 'd@x.fr')];
+  const ids = (...a) => autoInvitees(...a).map((x) => x.id);
+  assert.deepEqual(ids(people, new Set()), [1, 2, 5]); // même adresse mais deux personnes : chacune son code
+  assert.deepEqual(ids(people, new Set([1, 2])), [5]); // le doublon 4 ne reçoit rien, même si 1 a déjà son code
+  assert.deepEqual(ids(people, new Set(), new Set(['C4', 'C5'])), [5]);
 });
