@@ -108,8 +108,10 @@ export function registerJp(app, h) {
   app.post('/jp/:id/ateliers', need('admin'), async (c) => {
     const b = await c.req.json();
     const db = c.env.DB;
-    const n = await one(db, 'SELECT COUNT(*) AS n FROM jp_ateliers WHERE jp_id = ?', c.req.param('id'));
-    const code = String(b.code || `P${n.n + 1}`).trim().toUpperCase();
+    // après une suppression, le nombre d'ateliers ne donne plus un numéro libre : on part du plus grand
+    const had = await all(db, 'SELECT code, position FROM jp_ateliers WHERE jp_id = ?', c.req.param('id'));
+    const n = { n: Math.max(-1, ...had.map((a) => a.position)) + 1 };
+    const code = String(b.code || `P${Math.max(0, ...had.map((a) => Number(String(a.code).replace(/\D/g, '')) || 0)) + 1}`).trim().toUpperCase();
     const r = await run(db, 'INSERT INTO jp_ateliers (jp_id, code, position, title, content) VALUES (?,?,?,?,?)',
       c.req.param('id'), code, n.n, b.title || null, JSON.stringify(normalizeAtelier({})));
     return c.json({ id: r.meta.last_row_id });
@@ -123,12 +125,31 @@ export function registerJp(app, h) {
       if (f in b) { sets.push(`${f} = ?`); vals.push(b[f] === '' ? null : b[f]); }
     }
     if ('emoji' in b) { sets.push("content = json_set(content, '$.emoji', ?)"); vals.push(String(b.emoji || '').trim()); }
+    // autant de groupes que d'ateliers actifs : si leur nombre change, les groupes sont à reformer
+    const a = 'active' in b ? await one(c.env.DB, 'SELECT jp_id, active FROM jp_ateliers WHERE id = ?', c.req.param('id')) : null;
+    if (a && !!a.active !== !!b.active) await run(c.env.DB, 'UPDATE jp_participants SET group_no = NULL WHERE jp_id = ?', a.jp_id);
     if (sets.length) await run(c.env.DB, `UPDATE jp_ateliers SET ${sets.join(', ')}, updated_at = datetime('now') WHERE id = ?`, ...vals, c.req.param('id'));
     return c.json({ ok: true });
   });
 
   app.delete('/ateliers/:id', need('admin'), async (c) => {
-    await run(c.env.DB, 'DELETE FROM jp_ateliers WHERE id = ?', c.req.param('id'));
+    const db = c.env.DB;
+    const a = await one(db, 'SELECT id, jp_id, code, active FROM jp_ateliers WHERE id = ?', c.req.param('id'));
+    if (!a) throw httpError(404, 'Atelier introuvable');
+    const stmts = [db.prepare('DELETE FROM jp_ateliers WHERE id = ?').bind(a.id)];
+    // les intervenants placés dessus sont libérés, et le geste sort de leurs souhaits
+    for (const s of await all(db, 'SELECT id, animators FROM jp_slots WHERE jp_id = ?', a.jp_id)) {
+      const an = parse(s.animators, {});
+      if (!(a.code in an) && !(a.code in (an._ids || {}))) continue;
+      delete an[a.code]; if (an._ids) delete an._ids[a.code];
+      stmts.push(db.prepare('UPDATE jp_slots SET animators = ? WHERE id = ?').bind(JSON.stringify(an), s.id));
+    }
+    for (const i of await all(db, 'SELECT id, ateliers FROM jp_intervenants WHERE jp_id = ?', a.jp_id).catch(() => [])) {
+      const w = parse(i.ateliers, []);
+      if (w.includes(a.code)) stmts.push(db.prepare('UPDATE jp_intervenants SET ateliers = ? WHERE id = ?').bind(JSON.stringify(w.filter((x) => x !== a.code)), i.id));
+    }
+    if (a.active) stmts.push(db.prepare('UPDATE jp_participants SET group_no = NULL WHERE jp_id = ?').bind(a.jp_id));
+    await batch(db, stmts);
     return c.json({ ok: true });
   });
 
