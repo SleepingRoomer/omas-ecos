@@ -1,6 +1,7 @@
 // Journées procédure : routes de l'API
 import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators, formGroups } from '../public/js/jp-shared.js';
 import { syncDuos } from './binomes-jp.js';
+import { accueilKey } from './emargement-jp.js';
 import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey, autoInvite } from './voeux-jp.js';
 
 export function registerJp(app, h) {
@@ -92,7 +93,7 @@ export function registerJp(app, h) {
   app.delete('/jp/:id', need('admin'), async (c) => {
     await run(c.env.DB, 'DELETE FROM jp_days WHERE id = ?', c.req.param('id'));
     await run(c.env.DB, 'DELETE FROM settings WHERE key = ?', breaksKey(c.req.param('id')));
-    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?, ?, ?)', wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')), `jp_swaps:${Number(c.req.param('id'))}`, `jp_duos:${Number(c.req.param('id'))}`);
+    await run(c.env.DB, 'DELETE FROM settings WHERE key IN (?, ?, ?, ?, ?)', accueilKey(c.req.param('id')), wishRulesKey(c.req.param('id')), placeKey(c.req.param('id')), `jp_swaps:${Number(c.req.param('id'))}`, `jp_duos:${Number(c.req.param('id'))}`);
     return c.json({ ok: true });
   });
 

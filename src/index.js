@@ -8,6 +8,7 @@ import { normalizePlanning } from '../public/js/planning-shared.js';
 import { registerPlanning } from './planning.js';
 import { registerExtras } from './extras.js';
 import { registerAccueil } from './accueil.js';
+import { registerEmargementJp, jpByAccueilCode } from './emargement-jp.js';
 import { registerBenevoles } from './benevoles.js';
 import { registerBanque } from './banque.js';
 import { registerProgression } from './progression.js';
@@ -187,10 +188,13 @@ app.post('/login', async (c) => {
   if (role === 'accueil') {
     // code d'accueil d'une session : émargement, étiquettes et brief des circuits, rien d'autre
     const ex = await one(db, "SELECT id, name, starts_on, ends_on FROM exams WHERE json_extract(planning, '$.accueil_code') = ? AND anonymized_at IS NULL", upper).catch(() => null);
-    if (!ex) throw await failed(c, role, 'Code d\'accueil inconnu');
+    const jp = ex ? null : await jpByAccueilCode(db, upper); // ou l'accueil d'une journée procédure
+    const ev = ex || jp;
+    if (!ev) throw await failed(c, role, 'Code d\'accueil inconnu');
     const t = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
-    const eve = ex.starts_on ? new Date(Date.parse(`${ex.starts_on}T12:00:00Z`) - 864e5).toISOString().slice(0, 10) : null;
-    if (eve && (t < eve || t > (ex.ends_on || ex.starts_on))) throw httpError(403, 'Ce code d\'accueil ne sert que la veille et pendant les jours de la session.');
+    const eve = ev.starts_on ? new Date(Date.parse(`${ev.starts_on}T12:00:00Z`) - 864e5).toISOString().slice(0, 10) : null;
+    if (eve && (t < eve || t > (ev.ends_on || ev.starts_on))) throw httpError(403, 'Ce code d\'accueil ne sert que la veille et pendant les jours de la session.');
+    if (jp) { await createSession(c, 'accueil_jp', jp.id, 'Accueil', 14); return c.json({ kind: 'accueil_jp' }); }
     await createSession(c, 'accueil', ex.id, 'Accueil', 14);
     return c.json({ kind: 'accueil' });
   }
@@ -1085,6 +1089,7 @@ registerJpBenevoles(app, { need, httpError, all, one, run, parse });
 registerJpWishes(app, { need, httpError, all, one, run, parse });
 registerJpSwaps(app, { need, httpError, all, one, run, genCode });
 registerJpDuos(app, { need, httpError, all, one, run, genCode });
+registerEmargementJp(app, { need, httpError, all, one, run, genCode });
 registerLinks(app, { need, httpError });
 
 app.all('*', () => { throw httpError(404, 'Route inconnue'); });

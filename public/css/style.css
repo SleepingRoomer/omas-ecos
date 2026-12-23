@@ -1133,3 +1133,5 @@ details.guide > .fold > :first-child { margin-top: 0; }
 .bp-chip.over { background: var(--r-soft); border-color: transparent; }
 .bp-row { margin-top: 8px; align-items: center; }
 .bp-row input { margin: 0; }
+/* parcours des journées procédure sur téléphone : une discipline longue passe à la ligne au lieu de sortir de la carte */
+@media (max-width: 560px) { .st-res .what span { white-space: normal !important; overflow-wrap: anywhere; } }

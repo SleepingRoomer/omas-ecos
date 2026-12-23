@@ -52,7 +52,7 @@ async function sendWishMails(c, { jp, slots, rules }, kind, people) {
       return { ...base, subject: `Ton créneau : ${jp.name}`,
         html: layout({ title: `Ton créneau est fixé, ${p.first_name}`, intro: `Voici ton créneau pour <b>${esc(jp.name)}</b> :`,
           rows: [['Date', esc(longDate(s?.day))], ['Convocation', esc(conv(s))], ...where, code(p)], button: button('Ouvrir mon espace'),
-          after: 'Sois là à l\'heure de convocation : les ateliers commencent une demi-heure plus tard. Ton groupe et ton parcours s\'affichent dans ton espace dès qu\'ils sont prêts. Un vrai empêchement ? Regarde d\'abord si tu peux échanger ton créneau avec un autre inscrit depuis ton espace. Sinon, réponds vite à cet e-mail : on cherche une solution selon les places.' }) };
+          after: 'Sois là à l\'heure de convocation. Tu peux télécharger ta convocation dans ton espace ; ton groupe et ton parcours s\'y ajoutent dès qu\'ils sont prêts. Un vrai empêchement ? Regarde d\'abord si tu peux échanger ton créneau avec un autre inscrit depuis ton espace. Sinon, réponds vite à cet e-mail : on cherche une solution selon les places.' }) };
     }
     const again = kind === 'voeux_relance';
     return { ...base, subject: again ? `Il manque tes vœux de créneau : ${jp.name}` : `Choisis tes créneaux : ${jp.name}`,

@@ -8,7 +8,7 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-print]')
 const nav = document.getElementById('nav');
 export const state = { me: null };
 
-const HOME = { accueil: '#/accueil', admin: '#/admin', auteur: '#/redaction', evaluateur: '#/eval', etudiant: '#/resultats', participant: '#/journee', benevole: '#/benevole' };
+const HOME = { accueil: '#/accueil', accueil_jp: '#/emargement', admin: '#/admin', auteur: '#/redaction', evaluateur: '#/eval', etudiant: '#/resultats', participant: '#/journee', benevole: '#/benevole' };
 
 function renderNav() {
   const k = state.me?.kind;
@@ -20,6 +20,7 @@ function renderNav() {
     etudiant: [['#/resultats', 'Mon espace'], ['#/fiches', 'Fiches procédures', 'Fiches']],
     participant: [['#/journee', 'Ma journée'], ['#/fiches', 'Fiches procédures', 'Fiches']],
     benevole: [['#/benevole', 'Mon espace']],
+    accueil_jp: [['#/emargement', 'Émargement']],
     accueil: [['#/accueil', 'Émargement'], ['#/brief', 'Brief'], ['#/conduite', 'Chrono'], ['#/etiquettes', 'Étiquettes']],
   }[k] || [];
   // organisateurs : les pages qu'on ouvre rarement sont rangées dans un menu « Plus » (à plat sur téléphone, où la barre défile)
@@ -118,6 +119,8 @@ function loginView() {
 
 const routes = [
   [/^#\/accueil\/([A-Z0-9]+)$/, ['admin', 'accueil'], async (m) => (await import('./accueil.js')).scanView(app, m[1])],
+  [/^#\/emargement\/([A-Z0-9]+)$/, ['admin', 'accueil_jp'], async (m) => (await import('./emargement-jp.js')).jpScanView(app, m[1])],
+  [/^#\/emargement$/, 'accueil_jp', async () => (await import('./emargement-jp.js')).jpAccueilSpace(app)],
   [/^#\/accueil$/, 'accueil', async () => (await import('./accueil.js')).accueilSpace(app, 'liste')],
   [/^#\/brief$/, 'accueil', async () => (await import('./accueil.js')).accueilSpace(app, 'brief')],
   [/^#\/conduite$/, 'accueil', async () => (await import('./conduite.js')).conduiteView(app, { id: state.me.subject_id, back: '#/accueil' })],

@@ -2,6 +2,7 @@
 import { normalizePlanning, candidateNumber, seriesTimes, frTime } from '../public/js/planning-shared.js';
 import { normalizeContent } from '../public/js/shared.js';
 import { offerLater, offerMail, manualDeadline } from './waitlist.js';
+import { jpToken } from './emargement-jp.js';
 import { sendMails, siteUrl, getSettings } from './mail.js';
 
 export function registerAccueil(app, h) {
@@ -17,8 +18,9 @@ export function registerAccueil(app, h) {
   // ---------- émargement ----------
   // Chaque candidat a un jeton d'émargement, distinct de son code d'accès : le QR code de sa convocation
   // ouvre une page réservée à l'équipe, qui note sa présence.
-  app.get('/me/checkin', need('etudiant'), async (c) => {
+  app.get('/me/checkin', need('etudiant', 'participant'), async (c) => {
     const db = c.env.DB;
+    if (c.get('session').kind === 'participant') return c.json(await jpToken(db, c.get('session').subject_id, genCode, httpError));
     const cand = await one(db, 'SELECT id, checkin, checked_in_at FROM candidates WHERE id = ?', c.get('session').subject_id);
     let token = cand.checkin;
     if (!token) { token = genCode(12); await run(db, 'UPDATE candidates SET checkin = ? WHERE id = ? AND checkin IS NULL', token, cand.id); }

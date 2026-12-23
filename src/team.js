@@ -64,6 +64,7 @@ const ACTIONS = [
   [/^PUT \/rgpd$/, 'Durées de conservation'],
   [/^POST \/rgpd\/purge$/, 'Purge des données personnelles'],
   [/^PATCH \/claims\/\d+$/, 'Réponse à une réclamation'],
+  [/^POST \/jp\/\d+\/accueil-code$/, 'Nouveau code d\'accueil d\'une journée procédure'],
   [/^PUT \/jp\/\d+\/binomes$/, 'Binômes d\'une journée procédure : ouverture ou réglages'],
   [/^PUT \/jp\/\d+\/echanges$/, 'Échanges d\'une journée procédure : ouverture ou réglages'],
   [/^PUT \/jp\/\d+\/voeux$/, 'Vœux d\'une journée procédure : réglages ou publication'],
