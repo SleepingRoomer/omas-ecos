@@ -8,6 +8,7 @@ import { normalizePlanning } from '../public/js/planning-shared.js';
 import { registerPlanning } from './planning.js';
 import { registerExtras } from './extras.js';
 import { registerAccueil } from './accueil.js';
+import { registerJpRequests } from './demandes-jp.js';
 import { registerEmargementJp, jpByAccueilCode } from './emargement-jp.js';
 import { registerBenevoles } from './benevoles.js';
 import { registerBanque } from './banque.js';
@@ -1089,6 +1090,7 @@ registerJpBenevoles(app, { need, httpError, all, one, run, parse });
 registerJpWishes(app, { need, httpError, all, one, run, parse });
 registerJpSwaps(app, { need, httpError, all, one, run, genCode });
 registerJpDuos(app, { need, httpError, all, one, run, genCode });
+registerJpRequests(app, { need, httpError, all, one });
 registerEmargementJp(app, { need, httpError, all, one, run, genCode });
 registerLinks(app, { need, httpError });
 

@@ -23,6 +23,7 @@ export async function duosPanel(root, jp, slots) {
     <label class="check"><input type="checkbox" id="b-open" ${B.rules.open ? 'checked' : ''}><span><strong>Les inscrits peuvent former un binôme</strong><br><span class="small muted">Seulement une fois les créneaux publiés, et tant que les groupes ne sont pas formés.</span></span></label>
     <div class="row" style="align-items:flex-end;gap:14px;margin-top:10px"><div><label for="b-until" style="margin-top:0">Jusqu'au</label><input id="b-until" type="datetime-local" value="${esc(localInput(B.rules.until))}"></div>
       <button class="small" id="b-save">Enregistrer</button></div>
+    <p class="small"><a href="#/admin/jp/${jp.id}/demandes">Suivre toutes les demandes</a></p>
     ${n ? `<div class="table-wrap" style="margin-top:14px"><table class="small"><thead><tr><th>Binôme</th><th>Créneau</th><th class="num">Groupe</th></tr></thead><tbody>
       ${B.rows.map((r) => `<tr><td>${esc(r.a)} et ${esc(r.b)}</td><td>${esc(label(r.slot_id))}</td><td class="num">${r.group || '<span class="faint">à former</span>'}</td></tr>`).join('')}</tbody></table></div>` : ''}</details>`;
   root.querySelector('#b-save').addEventListener('click', async (ev) => {

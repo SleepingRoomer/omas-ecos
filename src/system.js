@@ -30,6 +30,7 @@ export const MIGRATIONS = [
   ['0019_echanges_jp', ['jp_swaps']],
   ['0020_binomes_jp', ['jp_duos']],
   ['0021_emargement_jp', ['jp_participants.checkin', 'jp_participants.checked_in_at']],
+  ['0022_suivi_demandes_jp', ['jp_request_log']],
 ];
 
 // SQLite garde le texte du CREATE TABLE à jour après un ALTER TABLE ADD COLUMN : une seule requête suffit

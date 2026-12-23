@@ -314,6 +314,26 @@ export function jpDuoWindow(rules, visible, p, now = Date.now()) {
   if (rules.until && now >= new Date(rules.until).getTime()) return no('La date limite pour former un binôme est passée.');
   return { ok: true };
 }
+// ---------- suivi des échanges et des binômes ----------
+// `rows` : demandes telles que les rend /jp/:id/demandes (kind 'swap' ou 'duo', state 'open', 'done', 'cancelled', 'broken', 'expired', 'gone')
+export function requestCounts(rows) {
+  const of = (kind) => {
+    const l = rows.filter((r) => r.kind === kind); const n = (...st) => l.filter((r) => st.includes(r.state)).length;
+    return { total: l.length, open: n('open'), done: n('done'), ended: n('cancelled', 'broken', 'expired', 'gone') };
+  };
+  return { swap: of('swap'), duo: of('duo') };
+}
+const publicSwaps = (rows) => rows.filter((r) => r.kind === 'swap' && r.state === 'open' && r.wanted?.length);
+// Par créneau : combien d'inscrits cherchent à le quitter, combien cherchent à y venir
+export function swapDemand(slots, rows) {
+  const open = publicSwaps(rows);
+  return slots.map((s) => ({ slot_id: s.id, leaving: open.filter((r) => r.slot_id === s.id).length, wanting: open.filter((r) => r.wanted.includes(s.id)).length }));
+}
+// Demandes ouvertes qui se correspondent : chacun cherche le créneau de l'autre, il ne manque qu'un accord
+export function swapMatches(rows) {
+  const open = publicSwaps(rows);
+  return open.flatMap((a, i) => open.slice(i + 1).filter((b) => a.slot_id !== b.slot_id && a.wanted.includes(b.slot_id) && b.wanted.includes(a.slot_id)).map((b) => [a, b]));
+}
 // Groupes d'un créneau : les binômes d'abord, puis les autres dans l'ordre reçu, toujours dans le groupe le moins rempli.
 // Rend une Map id -> numéro de groupe (1 à n). Sans binôme : à tour de rôle.
 export function formGroups(ids, duos, n) {

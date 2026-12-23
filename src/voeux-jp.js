@@ -1,6 +1,7 @@
 // Vœux de créneau des journées procédure : chaque inscrit dit quels créneaux sont idéaux, possibles ou impossibles,
 // les organisateurs calculent l'attribution (dans le navigateur, public/js/matching.js), l'appliquent, puis publient.
 // Réglages dans settings (clé `jp_wishes:<id>`), vœux sur la ligne de l'inscrit (migration 0018).
+import { openRequests, logClosed } from './demandes-jp.js';
 import { layout, sendMails, mailReady, siteUrl, longDate } from './mail.js';
 import { tidySlots, rotation, cleanWishRules, jpWishesOpen, checkJpWishes, autoInvitees } from '../public/js/jp-shared.js';
 
@@ -156,7 +157,9 @@ export function registerJpWishes(app, h) {
     if (seen.size !== known.size) throw httpError(400, 'La liste des inscrits a changé : recalcule l\'attribution.');
     await db.batch(stmts);
     // les demandes d'échange portaient sur l'ancienne attribution (table absente tant que la migration 0019 n'est pas collée)
+    const before = await openRequests(db, 'swap', { jpId: jp.id });
     await run(db, "UPDATE jp_swaps SET status = 'cancelled' WHERE jp_id = ? AND status = 'open'", jp.id).catch(() => {});
+    await logClosed(db, 'swap', before, 'attribution');
     return c.json({ placed: seen.size });
   });
 

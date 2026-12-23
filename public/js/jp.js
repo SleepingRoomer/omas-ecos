@@ -51,7 +51,7 @@ export const jpRowActions = {
 
 // ---------- une journée ----------
 
-const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['planning', 'Groupes et rotations'], ['emargement', 'Émargement'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
+const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['demandes', 'Échanges et binômes'], ['planning', 'Groupes et rotations'], ['emargement', 'Émargement'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
 
 export async function jpView(app, id, tab) {
   const jp = await api(`/jp/${id}`);
@@ -68,6 +68,7 @@ export async function jpView(app, id, tab) {
   const box = app.querySelector('#tab');
   if (tab === 'intervenants') { (await import('./intervenants.js')).intervenantsTab(box, jp); return; }
   if (tab === 'benevoles') { (await import('./benevoles-jp.js')).jpBenevolesTab(box, jp); return; }
+  if (tab === 'demandes') { await (await import('./demandes-jp.js')).requestsTab(box, jp); return; }
   if (tab === 'emargement') { await (await import('./emargement-jp.js')).jpEmargementTab(box, jp.id); return; }
   ({ apercu: apercuTab, ateliers: ateliersTab, inscrits: inscritsTab, planning: planningTab, materiel: materielTab, reglages: reglagesTab }[tab] || apercuTab)(box, jp);
 }

@@ -4,6 +4,7 @@
 // Réglages dans settings (clé `jp_swaps:<id>`), demandes dans jp_swaps (migration 0019).
 import { layout, sendMails, siteUrl, longDate, getSettings } from './mail.js';
 import { loadWishRules, loadPlace } from './voeux-jp.js';
+import { openRequests, logClosed } from './demandes-jp.js';
 import { syncDuos } from './binomes-jp.js';
 import { tidySlots, rotation, jpSlotVisible, cleanSwapRules, jpSwapWindow } from '../public/js/jp-shared.js';
 
@@ -80,17 +81,21 @@ export function registerJpSwaps(app, h) {
     if (Array.isArray(asked) && asked.length && !wanted.length) throw httpError(400, 'Choisis un autre créneau que le tien.');
     let code;
     for (let i = 0; i < 10; i++) { code = genCode(6); if (!await one(db, 'SELECT 1 FROM jp_swaps WHERE code = ?', code)) break; }
+    const before = await openRequests(db, 'swap', { ids: [p.id] });
     await db.batch([
       db.prepare("UPDATE jp_swaps SET status = 'cancelled' WHERE participant_id = ? AND status = 'open'").bind(p.id),
       db.prepare('INSERT INTO jp_swaps (jp_id, participant_id, wanted, code) VALUES (?,?,?,?)').bind(p.jp_id, p.id, JSON.stringify(wanted), code),
     ]);
+    await logClosed(db, 'swap', before, 'remplacee', p.id);
     return c.json({ code });
   });
 
   app.delete('/me/journee/echanges', need('participant'), async (c) => {
     const { db, p } = await me(c);
     await mustReady(db);
+    const before = await openRequests(db, 'swap', { ids: [p.id] });
     await run(db, "UPDATE jp_swaps SET status = 'cancelled' WHERE participant_id = ? AND status = 'open'", p.id);
+    await logClosed(db, 'swap', before, 'retiree', p.id);
     return c.json({ ok: true });
   });
 
@@ -119,6 +124,7 @@ export function registerJpSwaps(app, h) {
     // les places ne changent que si elle vient d'être prise par moi (sinon : deux acceptations en même temps).
     const claimed = "EXISTS (SELECT 1 FROM jp_swaps WHERE id = ? AND status = 'done' AND partner_id = ?)";
     const move = (id, from, to, group) => db.prepare(`UPDATE jp_participants SET slot_id = ?, group_no = ? WHERE id = ? AND slot_id = ? AND ${claimed}`).bind(to, group, id, from, o.id, p.id);
+    const before = await openRequests(db, 'swap', { ids: [o.owner_id, p.id] });
     const [claim] = await db.batch([
       db.prepare(`UPDATE jp_swaps SET status = 'done', partner_id = ?, from_slot = ?, to_slot = ?, done_at = datetime('now') WHERE id = ? AND status = 'open'
         AND EXISTS (SELECT 1 FROM jp_participants WHERE id = ? AND slot_id = ? AND group_no IS ? AND status != 'annule')
@@ -129,6 +135,7 @@ export function registerJpSwaps(app, h) {
       db.prepare(`UPDATE jp_swaps SET status = 'cancelled' WHERE status = 'open' AND participant_id IN (?, ?) AND ${claimed}`).bind(o.owner_id, p.id, o.id, p.id),
     ]);
     if (!claim.meta.changes) throw httpError(409, 'Trop tard : cette demande vient de changer. Recharge la page.');
+    await logClosed(db, 'swap', before, 'autre_echange', p.id);
     await syncDuos(c, p.jp_id, [o.owner_id, p.id]); // changer de créneau annule un binôme
     const mail = notify(c, p.jp_id, [o.owner_id, p.id]).catch((e) => console.error('e-mail échange', e));
     try { c.executionCtx.waitUntil(mail); } catch { await mail; }

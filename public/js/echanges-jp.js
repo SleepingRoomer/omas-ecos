@@ -24,6 +24,7 @@ export async function swapsPanel(root, jp, slots) {
     <label class="check"><input type="checkbox" id="e-open" ${E.rules.open ? 'checked' : ''}><span><strong>Les inscrits peuvent échanger leur créneau entre eux</strong><br><span class="small muted">Seulement une fois les créneaux publiés.</span></span></label>
     <div class="row" style="align-items:flex-end;gap:14px;margin-top:10px"><div style="max-width:260px"><label for="e-close" style="margin-top:0">Fermeture, en heures avant la convocation</label><input id="e-close" type="number" min="0" value="${E.rules.close_hours}"></div>
       <button class="small" id="e-save">Enregistrer</button></div>
+    <p class="small"><a href="#/admin/jp/${jp.id}/demandes">Suivre toutes les demandes</a></p>
     ${E.rows.length ? `<div class="table-wrap" style="margin-top:14px"><table class="small"><thead><tr><th>Date</th><th>Demande de</th><th>Avec</th><th>Échange</th></tr></thead><tbody>
       ${E.rows.map((r) => `<tr><td>${esc(when(sql(r.done_at || r.created_at)))}</td><td>${esc(r.owner)}</td><td>${r.partner ? esc(r.partner) : '<span class="faint">en attente</span>'}</td>
         <td>${r.status === 'done' ? `${esc(label(r.from_slot))} contre ${esc(label(r.to_slot))}` : `Quitte ${esc(label(r.now_slot))}, cherche ${r.wanted.length ? r.wanted.map((id) => esc(label(id))).join(' ou ') : 'par code privé'}`}</td></tr>`).join('')}</tbody></table></div>` : ''}</details>`;
