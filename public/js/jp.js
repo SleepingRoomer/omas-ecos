@@ -1,4 +1,4 @@
-import { api, esc, nl, toast, fmt, frDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
+import { api, esc, nl, toast, fmt, frDate, longDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
 import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, renumberAteliers, jpSteps, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
@@ -51,7 +51,7 @@ export const jpRowActions = {
 
 // ---------- une journée ----------
 
-const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['planning', 'Groupes et rotations'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
+const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['planning', 'Groupes et rotations'], ['emargement', 'Émargement'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
 
 export async function jpView(app, id, tab) {
   const jp = await api(`/jp/${id}`);
@@ -68,6 +68,7 @@ export async function jpView(app, id, tab) {
   const box = app.querySelector('#tab');
   if (tab === 'intervenants') { (await import('./intervenants.js')).intervenantsTab(box, jp); return; }
   if (tab === 'benevoles') { (await import('./benevoles-jp.js')).jpBenevolesTab(box, jp); return; }
+  if (tab === 'emargement') { await (await import('./emargement-jp.js')).jpEmargementTab(box, jp.id); return; }
   ({ apercu: apercuTab, ateliers: ateliersTab, inscrits: inscritsTab, planning: planningTab, materiel: materielTab, reglages: reglagesTab }[tab] || apercuTab)(box, jp);
 }
 
@@ -555,11 +556,15 @@ export async function participantView(app) {
   const p = R.participant;
   app.innerHTML = `<div class="narrow">
     <div class="row between" style="align-items:flex-end"><div><h1>${esc(p.first_name)} ${esc(p.last_name)}</h1>
-      <div class="muted" style="margin-top:4px">${esc(R.jp.name)}</div>${R.jp.place ? `<div style="margin-top:4px"><strong>Lieu :</strong> ${esc(R.jp.place)}</div>` : ''}</div></div>
-    ${R.slot ? `<div class="rank-hero">
-      <div><div class="rank">${p.group ? `G${p.group}` : '…'}</div><div class="of">${p.group ? 'ton groupe' : 'groupe bientôt attribué'}</div></div>
-      <div class="side"><div><div class="v">${frDate(R.slot.day)}</div><div class="l">jour de passage</div></div>
-        <div><div class="v">${hm(R.slot.convocation)}</div><div class="l">heure de convocation</div></div></div></div>`
+      <div class="muted" style="margin-top:4px">${esc(R.jp.name)}</div>${R.jp.place && !R.slot ? `<div style="margin-top:4px"><strong>Lieu :</strong> ${esc(R.jp.place)}</div>` : ''}</div></div>
+    ${R.slot ? `<section class="convoc">
+        <div class="convoc-main"><div class="kicker">Ta convocation</div>
+          <div class="date">${esc(longDate(R.slot.day))}</div><div class="hour">${hm(R.slot.convocation)}</div>
+          <div class="muted">Heure de convocation. Merci d'être à l'heure.</div>
+          ${R.jp.place ? `<div class="where">${esc(R.jp.place)}</div>` : ''}</div>
+        <div class="convoc-side"><div class="small muted">Ton groupe</div><div class="cand-no big">${p.group ? `G${p.group}` : '…'}</div>${p.group ? '' : '<div class="small muted">bientôt attribué</div>'}
+          <div class="qr" id="jqr" aria-label="QR code d'émargement" hidden></div><div class="small muted qr-cap" hidden>À montrer à l'accueil</div></div></section>
+      <div class="row no-print" style="margin:10px 0 4px"><button class="primary" id="jconv">Télécharger ma convocation</button><span id="jgo" class="row"></span></div><div id="jalert"></div>`
       : R.wishes ? '<div id="jwish"></div>' : '<div class="panel"><p>Ton créneau n\'est pas encore fixé. Tu le verras ici dès que les organisateurs l\'auront attribué.</p></div>'}
     ${R.parcours ? `<h2>Ton parcours</h2>
       <p class="small muted">Chaque atelier dure ${R.jp.atelier_minutes} minutes. Entre deux ateliers, tu as quelques minutes pour changer de salle.</p>
@@ -576,9 +581,31 @@ export async function participantView(app) {
         ${!R.jp.keypoints_published ? '<p class="small faint">Les points clés arrivent le soir de la journée.</p>' : ''}</div></details>`).join('')}
     <div id="about"></div>
   </div>`;
+  let qrGrid = null;
+  const qrReady = !R.slot ? null : (async () => {
+    const [K, M] = await Promise.all([api('/me/checkin'), import('./qr-emargement.js')]);
+    const q = await M.checkinQr(`${location.origin}/#/emargement/${K.token}`);
+    const box = app.querySelector('#jqr'); const cap = app.querySelector('.qr-cap');
+    if (!box) return;
+    qrGrid = q.grid; box.innerHTML = q.svg; box.hidden = false; cap.hidden = false;
+    if (K.checked_in_at) cap.textContent = 'Présence enregistrée ✓';
+  })().catch(() => {}); // sans la migration 0021 : pas de QR code, la convocation reste utilisable
+  app.querySelector('#jconv')?.addEventListener('click', async () => {
+    try { await qrReady; const M = await import('./convocation-pdf.js'); M.downloadPdf(M.pdfName('journee-procedure', p), M.jpConvocation(R, hm, atelierNo, qrGrid)); }
+    catch { toast('Téléchargement impossible, réessaie.', 'error'); }
+  });
   if (!R.slot && R.wishes) (await import('./voeux-jp.js')).wishForm(app.querySelector('#jwish'), R.wishes, R.jp);
-  if (R.slot) (await import('./binomes-jp.js')).duoSection(app.querySelector('#jduo'), () => participantView(app)).catch(() => {});
-  if (R.slot) (await import('./echanges-jp.js')).swapSection(app.querySelector('#jswap'), () => participantView(app)).catch(() => {});
+  if (R.slot) await (await import('./binomes-jp.js')).duoSection(app.querySelector('#jduo'), () => participantView(app)).catch(() => {});
+  if (R.slot) await (await import('./echanges-jp.js')).swapSection(app.querySelector('#jswap'), () => participantView(app)).catch(() => {});
+  // raccourcis sous la convocation : ces deux parties sont plus bas, après le parcours
+  const go = app.querySelector('#jgo');
+  for (const [id, label] of go ? [['jswap', 'Échanger mon créneau'], ['jduo', 'Mon binôme']] : []) {
+    const part = app.querySelector(`#${id}`); if (!part?.innerHTML) continue;
+    const b = document.createElement('button'); b.className = 'small'; b.textContent = label;
+    b.addEventListener('click', () => part.scrollIntoView({ behavior: 'smooth' })); go.append(b);
+  }
+  const waiting = app.querySelectorAll('#jswap .swap-board [data-accept]').length;
+  if (waiting) app.querySelector('#jalert').innerHTML = `<p class="alert info">${waiting > 1 ? `${waiting} personnes cherchent` : 'Une personne cherche'} ton créneau : regarde plus bas si tu veux échanger.</p>`;
   (await import('./about.js')).aboutSection(app.querySelector('#about'));
 }
 

@@ -83,6 +83,7 @@ export async function convocationPanel(box, reload) {
         ${C.offer_expires_at ? `<p class="alert warn" style="width:100%"><strong>Cette place t'est proposée depuis la liste d'attente.</strong> Confirme ta venue avant le ${esc(new Date(C.offer_expires_at).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' }))}, sinon elle passe automatiquement à la personne suivante.</p>` : ''}
         ${C.confirmed_at ? `<span class="pill ok">Venue confirmée</span><button class="small quiet" data-confirm="0">Je ne peux plus venir</button>`
           : '<button class="primary" data-confirm="1">Je confirme ma venue</button>'}
+        <button class="small" id="conv-pdf">Télécharger ma convocation</button>
         <button class="small" id="ics">Ajouter à mon agenda</button>
         <button class="small quiet" data-print>Imprimer</button>
         <span class="spacer"></span>
@@ -182,13 +183,22 @@ export async function convocationPanel(box, reload) {
     }));
     box.querySelector('#ics')?.addEventListener('click', () => ics(C));
     const qr = box.querySelector('#qr');
+    let qrGrid = null; let qrReady = null;
     if (qr) {
-      Promise.all([api('/me/checkin'), import('./vendor/qrcode.mjs')]).then(([K, mod]) => {
-        const q = mod.default(0, 'M'); q.addData(`${location.origin}/#/accueil/${K.token}`); q.make();
-        qr.innerHTML = q.createSvgTag({ cellSize: 3, margin: 2, scalable: true });
+      qrReady = (async () => {
+        const [K, M] = await Promise.all([api('/me/checkin'), import('./qr-emargement.js')]);
+        const q = await M.checkinQr(`${location.origin}/#/accueil/${K.token}`);
+        qrGrid = q.grid; qr.innerHTML = q.svg;
         if (K.checked_in_at) box.querySelector('.qr-cap').textContent = 'Présence enregistrée ✓';
-      }).catch(() => { qr.remove(); });
+      })().catch(() => { qr.remove(); });
     }
+    box.querySelector('#conv-pdf')?.addEventListener('click', async () => {
+      try {
+        await qrReady;
+        const M = await import('./convocation-pdf.js');
+        M.downloadPdf(M.pdfName('ecos', C.candidate), M.ecosConvocation(C, qrGrid, frTime));
+      } catch { toast('Téléchargement impossible, réessaie.', 'error'); }
+    });
     box.querySelector('#release')?.addEventListener('click', async () => {
       if (!window.confirm('Libérer ta place ? Elle sera proposée à un étudiant de la liste d\'attente et tu ne pourras plus la récupérer. Ton code ne fonctionnera plus. Pour un remboursement, contacte les organisateurs.')) return;
       try { await api('/me/release', { method: 'POST' }); alert('Ta place est libérée. Merci de l\'avoir signalé : un autre étudiant va pouvoir en profiter.'); await api('/logout', { method: 'POST' }); location.href = '/'; } catch (e) { toast(e.message, 'error'); }
