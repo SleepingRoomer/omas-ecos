@@ -11,6 +11,7 @@ const WHY = {
   autre_binome: 'fermée par un autre binôme', annule: 'annulé par l\'un des deux', creneaux_differents: 'ils n\'ont plus le même créneau', inscription_annulee: 'l\'un des deux n\'est plus inscrit',
 };
 const view = { jp: null, kind: '', state: '', q: '' };
+WHY.organisateurs = 'fermée : créneau changé par les organisateurs';
 
 export async function requestsTab(box, jp) {
   const D = await api(`/jp/${jp.id}/demandes`);

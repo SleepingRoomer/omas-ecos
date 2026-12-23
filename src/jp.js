@@ -3,6 +3,7 @@ import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidy
 import { syncDuos } from './binomes-jp.js';
 import { accueilKey } from './emargement-jp.js';
 import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey, autoInvite } from './voeux-jp.js';
+import { checkMove, closeSwap, tellMoved } from './changer-jp.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -304,21 +305,28 @@ export function registerJp(app, h) {
     return c.json({ imported: list.length, mail: list.length ? await autoInvite(c, Number(c.req.param('id')), new Set(codes)) : null });
   });
 
+  // Avec `slot_id` : change de créneau s'il reste de la place (ou avec `over`), `notify` envoie la nouvelle convocation
   app.patch('/participants/:id', need('admin'), async (c) => {
     const b = await c.req.json();
+    const old = 'slot_id' in b ? await one(c.env.DB, 'SELECT * FROM jp_participants WHERE id = ?', c.req.param('id')) : null;
+    if ('slot_id' in b && !old) throw httpError(404, 'Inscrit introuvable');
+    const move = old ? await checkMove(c.env.DB, old, b) : null;
+    if (move?.error) throw httpError(move.status, move.error);
+    if (move && !('group_no' in b)) b.group_no = move.group_no;
     const sets = []; const vals = [];
     for (const f of ['last_name', 'first_name', 'email', 'phone', 'status', 'slot_id', 'group_no']) {
       if (f in b) { sets.push(`${f} = ?`); vals.push(b[f] === '' ? null : b[f]); }
     }
-    if ('slot_id' in b && !('group_no' in b)) sets.push('group_no = NULL');
     if (sets.length) await run(c.env.DB, `UPDATE jp_participants SET ${sets.join(', ')} WHERE id = ?`, ...vals, c.req.param('id'));
     if ('slot_id' in b || 'status' in b) {
       const x = await one(c.env.DB, 'SELECT id, jp_id FROM jp_participants WHERE id = ?', c.req.param('id'));
       if (x) await syncDuos(c, x.jp_id, [x.id]);
     }
+    if (move?.changed) await closeSwap(c.env.DB, old);
+    const told = move?.changed && b.notify ? await tellMoved(c, old.id) : null;
     // adresse ajoutée ou corrigée : le code part s'il n'est encore jamais parti
     const p = b.email ? await one(c.env.DB, 'SELECT jp_id, code FROM jp_participants WHERE id = ?', c.req.param('id')) : null;
-    return c.json({ ok: true, mail: p ? await autoInvite(c, p.jp_id, new Set([p.code])) : null });
+    return c.json({ ok: true, group_no: move?.group_no, told, mail: p ? await autoInvite(c, p.jp_id, new Set([p.code])) : null });
   });
 
   app.delete('/participants/:id', need('admin'), async (c) => {
