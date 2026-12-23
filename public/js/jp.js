@@ -161,10 +161,9 @@ async function inscritsTab(box, jp) {
   const labels = {};
   parts.forEach((p) => { if (p.slot_label) { labels[p.slot_label] ??= { n: 0, slot: p.slot_id }; labels[p.slot_label].n++; } });
   const slotOpts = (v) => `<option value="">Sans créneau</option>${slots.map((s) => `<option value="${s.id}" ${s.id === v ? 'selected' : ''}>${slotName(s)}</option>`).join('')}`;
-  // changer un inscrit de créneau : les places restantes s'affichent dès qu'un nombre de places existe (journée avec vœux)
+  // places par créneau : seulement si la journée a des vœux
   const cap = V.rules ? jpCapacity(V.rules, active.length, slots.length) : null;
   const visible = jpSlotVisible(V.rules);
-  const moveOpts = (v) => `<option value="">Sans créneau</option>${slots.map((s) => `<option value="${s.id}" ${s.id === v ? 'selected' : ''}>${slotName(s)}${cap == null ? '' : ` (${s.n}/${cap}${slotFull(s.n, cap) ? ', complet' : ''})`}</option>`).join('')}`;
   const IMPORT = `<details class="guide" ${parts.length ? '' : 'open'}><summary><span><strong>Importer les inscrits</strong><span class="small muted">Depuis la billetterie (CSV) ou un copier-coller</span></span></summary>
       <div class="fold">
       <label for="jfile">Fichier CSV</label><input type="file" id="jfile" accept=".csv,.txt,.tsv">
@@ -199,42 +198,65 @@ async function inscritsTab(box, jp) {
     </div></details>
     ${parts.length ? IMPORT : ''}`;
 
-  // Créneaux publiés ou créneau complet : on demande avant d'agir. Sinon, le choix s'enregistre tout de suite.
-  const askMove = (sel) => {
-    const tr = sel.closest('tr'); const p = parts.find((x) => String(x.id) === tr.dataset.id); const zone = tr.querySelector('[data-move]');
-    const to = slots.find((s) => String(s.id) === sel.value); const live = p.status !== 'annule';
-    const full = !!to && live && slotFull(to.n, cap);
-    const tell = !!to && live && visible && !!p.email && V.mail_ready;
-    const cancel = () => { sel.value = p.slot_id ?? ''; zone.innerHTML = ''; };
-    const go = async (notify) => {
-      zone.querySelectorAll('button').forEach((b) => { b.disabled = true; }); // un double clic enverrait deux e-mails
+  // Changer un inscrit de créneau : une fenêtre montre les places, rien ne s'enregistre avant la confirmation
+  const askMove = (p) => {
+    const live = p.status !== 'annule';
+    const from = slots.find((s) => s.id === p.slot_id);
+    const seats = (s) => { if (cap == null) return `${s.n} inscrit${s.n > 1 ? 's' : ''}`; const left = cap - s.n; return left > 0 ? `${left} place${left > 1 ? 's' : ''} libre${left > 1 ? 's' : ''} (${s.n}/${cap})` : `complet (${s.n}/${cap})`; };
+    const option = (value, label, detail, full) => `<label class="check move-opt"><input type="radio" name="mv-to" value="${value}">
+      <span><strong>${label}</strong><br><span class="small ${full ? 'move-full' : 'muted'}">${detail}</span></span></label>`;
+    const d = document.createElement('dialog'); d.className = 'move'; d.setAttribute('aria-labelledby', 'mv-title');
+    d.innerHTML = `<h2 id="mv-title">${from ? 'Changer de créneau' : 'Choisir un créneau'}</h2>
+      <p><strong>${esc(p.first_name)} ${esc(p.last_name)}</strong><br><span class="muted">${from ? `Actuellement : ${slotName(from)}` : 'Sans créneau pour l\'instant'}</span></p>
+      ${slots.filter((s) => s !== from).map((s) => option(s.id, slotName(s), seats(s), slotFull(s.n, cap))).join('') || '<p class="muted">Aucun autre créneau.</p>'}
+      ${from ? option('', 'Sans créneau', 'Libère sa place, sans lui en donner une autre', false) : ''}
+      <div data-note></div>
+      <div class="row" style="margin-top:14px;gap:8px"><span class="row" style="gap:8px" data-acts></span><button class="quiet" data-no>Annuler</button></div>`;
+    const shut = () => { d.close(); d.remove(); };
+    const go = async (to, over, notify) => {
+      d.querySelectorAll('button, input').forEach((b) => { b.disabled = true; }); // un double clic enverrait deux e-mails
       try {
-        const r = await api(`/participants/${p.id}`, { method: 'PATCH', body: { slot_id: to ? to.id : null, from: p.slot_id, over: full, notify } });
+        const r = await api(`/participants/${p.id}`, { method: 'PATCH', body: { slot_id: to ? to.id : null, from: p.slot_id, over, notify } });
         const lost = notify && !r.told?.sent;
+        shut();
         toast(`${p.first_name} ${p.last_name} : ${to ? slotName(to) : 'sans créneau'}${r.group_no ? `, groupe ${r.group_no}` : ''}${notify ? (lost ? '. Changement fait, mais l\'e-mail n\'est pas parti' : ', e-mail envoyé') : ''}`, lost ? 'error' : undefined);
         const q = box.querySelector('#jq').value; await inscritsTab(box, jp);
         const field = box.querySelector('#jq'); field.value = q; field.dispatchEvent(new Event('input'));
-      } catch (e) { toast(e.message, 'error'); cancel(); }
+      } catch (e) { shut(); toast(e.message, 'error'); }
     };
-    if ((to?.id ?? null) === p.slot_id) { cancel(); return; }
-    if (!full && !(visible && p.slot_id)) { go(false); return; }
-    zone.innerHTML = `<div class="alert ${full ? 'warn' : 'info'} small" style="max-width:340px">
-      ${full ? `<strong>Ce créneau est complet</strong> (${to.n} inscrits pour ${cap} places).` : `<strong>${to ? 'Changer de créneau ?' : 'Retirer de son créneau ?'}</strong>`}
-      Une demande d'échange en cours sera fermée. Si cette personne s'est mise avec des amis, eux gardent leur créneau.${live && !p.email && to && visible ? ' Il n\'y a pas d\'adresse e-mail : à prévenir toi-même.' : ''}
-      <div class="row" style="margin-top:8px;gap:6px">${tell ? `<button class="small primary" data-go="1">${full ? 'Placer quand même et prévenir' : 'Changer et prévenir par e-mail'}</button>` : ''}
-        <button class="small ${tell ? '' : 'primary'}" data-go="">${tell ? 'Sans prévenir' : full ? 'Placer quand même' : 'Confirmer'}</button><button class="small quiet" data-no>Annuler</button></div></div>`;
-    zone.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(!!b.dataset.go)));
-    zone.querySelector('[data-no]').addEventListener('click', cancel);
+    const show = () => {
+      const value = d.querySelector('[name="mv-to"]:checked')?.value;
+      const to = slots.find((s) => String(s.id) === value);
+      const full = !!to && live && slotFull(to.n, cap);
+      const tell = !!to && live && visible && !!p.email && V.mail_ready;
+      const notes = value === undefined ? [] : [
+        full && `<strong>Ce créneau est complet</strong> (${to.n} inscrits pour ${cap} places).`,
+        !visible && 'Les créneaux ne sont pas publiés : cette personne ne verra rien pour l\'instant, et appliquer l\'attribution des vœux remplacera ce choix.',
+        visible && from && 'Une demande d\'échange en cours sera fermée. Si cette personne s\'est mise avec des amis, eux gardent leur créneau.',
+        visible && live && !tell && (!to ? 'Aucun e-mail ne partira : à prévenir toi-même.' : !p.email ? 'Il n\'y a pas d\'adresse e-mail : à prévenir toi-même.' : 'Les e-mails ne sont pas configurés : à prévenir toi-même.'),
+      ].filter(Boolean);
+      d.querySelector('[data-note]').innerHTML = notes.length ? `<div class="alert ${full ? 'warn' : 'info'} small">${notes.join('<br>')}</div>` : '';
+      d.querySelector('[data-acts]').innerHTML = value === undefined ? '<button class="primary" disabled>Confirmer</button>'
+        : `${tell ? `<button class="primary" data-go="1">${full ? 'Placer quand même et prévenir' : 'Changer et prévenir par e-mail'}</button>` : ''}
+          <button class="${tell ? '' : 'primary'}" data-go="">${tell ? 'Sans prévenir' : full ? 'Placer quand même' : 'Confirmer'}</button>`;
+      d.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(to, full, !!b.dataset.go)));
+    };
+    d.addEventListener('change', show);
+    d.querySelector('[data-no]').addEventListener('click', () => shut());
+    d.addEventListener('close', () => d.remove());
+    window.addEventListener('hashchange', () => shut(), { once: true }); // retour arrière : la fenêtre ne reste pas sur une autre page
+    document.body.append(d); show(); d.showModal();
   };
   const drawRows = (q = '') => {
     box.querySelector('#jrows').innerHTML = parts.filter((p) => !q || `${p.last_name} ${p.first_name} ${p.email}`.toLowerCase().includes(q.toLowerCase())).map((p) => `<tr data-id="${p.id}" ${p.status === 'annule' ? 'style="opacity:.5"' : ''}>
       <td><strong>${esc(p.last_name)}</strong> ${esc(p.first_name)}<div class="small muted">${esc(p.email || '')}</div></td>
-      <td><select data-pslot aria-label="Créneau">${moveOpts(p.slot_id)}</select><div data-move></div><div class="small faint">${esc(/^https?:/.test(p.slot_label || '') ? '' : p.slot_label || '')}</div></td>
+      <td>${slots.some((x) => x.id === p.slot_id) ? slotName(slots.find((x) => x.id === p.slot_id)) : '<span class="faint">Sans créneau</span>'}
+        <div style="margin-top:6px"><button class="small" style="white-space:nowrap" data-pmove>${p.slot_id ? 'Changer de créneau' : 'Choisir un créneau'}</button></div><div class="small faint">${esc(/^https?:/.test(p.slot_label || '') ? '' : p.slot_label || '')}</div></td>
       <td class="num">${p.group_no ? `<strong>${p.group_no}</strong>` : '<span class="faint">à former</span>'}</td>
       <td><span class="code">${esc(p.code)}</span></td>
       <td><select data-pstatus aria-label="Statut"><option value="inscrit" ${p.status === 'inscrit' ? 'selected' : ''}>Inscrit</option><option value="annule" ${p.status === 'annule' ? 'selected' : ''}>Annulé</option></select></td>
       <td><button class="small" data-copy>Copier le lien</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucun inscrit.</td></tr>';
-    box.querySelectorAll('[data-pslot]').forEach((s) => s.addEventListener('change', () => askMove(s)));
+    box.querySelectorAll('[data-pmove]').forEach((b) => b.addEventListener('click', () => askMove(parts.find((x) => String(x.id) === b.closest('tr').dataset.id))));
     box.querySelectorAll('[data-pstatus]').forEach((s) => s.addEventListener('change', async () => { await api(`/participants/${s.closest('tr').dataset.id}`, { method: 'PATCH', body: { status: s.value } }); toast('Statut modifié'); }));
     box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => { const p = parts.find((x) => String(x.id) === b.closest('tr').dataset.id); await navigator.clipboard?.writeText(link(p.code)); toast('Lien copié'); }));
   };

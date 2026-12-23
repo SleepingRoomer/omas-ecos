@@ -1135,3 +1135,11 @@ details.guide > .fold > :first-child { margin-top: 0; }
 .bp-row input { margin: 0; }
 /* parcours des journées procédure sur téléphone : une discipline longue passe à la ligne au lieu de sortir de la carte */
 @media (max-width: 560px) { .st-res .what span { white-space: normal !important; overflow-wrap: anywhere; } }
+
+/* Changer un inscrit de créneau (journées procédure) */
+dialog.move { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 22px; border: 0; border-radius: var(--r-md); color: inherit; }
+dialog.move::backdrop { background: rgba(20, 22, 60, .45); }
+dialog.move h2 { margin-top: 0; }
+.move-opt { padding: 10px 12px; margin: 6px 0; border: 1px solid var(--line); border-radius: var(--r-md); }
+.move-opt:has(:checked) { border-color: var(--a); background: var(--a-soft); }
+.move-full { color: #8a5a00; }

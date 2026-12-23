@@ -125,7 +125,7 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - Le code d'accueil s'entre dans le même onglet de connexion que celui des ECOS et ouvre un compte `accueil_jp` (subject_id = id de la journée) : émargement de sa journée seulement, sans e-mail ni téléphone. Valable la veille et pendant la journée. Sans la migration, pas de QR code, le reste marche.
 
 ## Changement de créneau par un organisateur (journées procédure)
-- Liste des inscrits, onglet Inscrits et créneaux : `src/changer-jp.js`, appelé par `PATCH /participants/:id` avec `slot_id`. Sans migration. Refusé si le créneau est complet (`jpCapacity`, seulement si la journée a des vœux), sauf `over`, demandé après confirmation ; refusé aussi si l'inscrit a bougé depuis l'affichage (`from`).
+- Bouton « Changer de créneau » sur chaque ligne de la liste des inscrits (fenêtre `askMove` dans `jp.js`, rien n'est enregistré avant la confirmation) : `src/changer-jp.js`, appelé par `PATCH /participants/:id` avec `slot_id`. Sans migration. Refusé si le créneau est complet (`jpCapacity`, seulement si la journée a des vœux), sauf `over`, demandé après confirmation ; refusé aussi si l'inscrit a bougé depuis l'affichage (`from`).
 - Groupes déjà formés sur le créneau d'arrivée : l'inscrit rejoint le moins rempli (`freeGroup`, testé), sans reformer les autres. Sa demande d'échange ouverte est fermée. E-mail (`echange_jp`, vaut annonce) seulement au clic sur « prévenir » et si les créneaux sont publiés.
 
 ## Échanges de créneau des journées procédure
