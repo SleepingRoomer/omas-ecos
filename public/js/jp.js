@@ -1,6 +1,6 @@
 import { api, esc, nl, toast, fmt, frDate, longDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
-import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, renumberAteliers, jpSteps, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
+import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, renumberAteliers, jpSteps, jpCapacity, jpSlotVisible, slotFull, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
 
 const link = (code) => `${location.origin}/#/?role=etudiant&code=${code}`;
@@ -156,11 +156,15 @@ const GUESS = { last_name: /^nom( |$)|nom participant|last ?name/i, first_name: 
 const slotName = (s) => `${frDate(s.day)}, ${hm(s.start_time)}`;
 
 async function inscritsTab(box, jp) {
-  const [slots, parts] = await Promise.all([api(`/jp/${jp.id}/slots`), api(`/jp/${jp.id}/participants`)]);
+  const [slots, parts, V] = await Promise.all([api(`/jp/${jp.id}/slots`), api(`/jp/${jp.id}/participants`), api(`/jp/${jp.id}/voeux`)]);
   const active = parts.filter((p) => p.status !== 'annule');
   const labels = {};
   parts.forEach((p) => { if (p.slot_label) { labels[p.slot_label] ??= { n: 0, slot: p.slot_id }; labels[p.slot_label].n++; } });
   const slotOpts = (v) => `<option value="">Sans créneau</option>${slots.map((s) => `<option value="${s.id}" ${s.id === v ? 'selected' : ''}>${slotName(s)}</option>`).join('')}`;
+  // changer un inscrit de créneau : les places restantes s'affichent dès qu'un nombre de places existe (journée avec vœux)
+  const cap = V.rules ? jpCapacity(V.rules, active.length, slots.length) : null;
+  const visible = jpSlotVisible(V.rules);
+  const moveOpts = (v) => `<option value="">Sans créneau</option>${slots.map((s) => `<option value="${s.id}" ${s.id === v ? 'selected' : ''}>${slotName(s)}${cap == null ? '' : ` (${s.n}/${cap}${slotFull(s.n, cap) ? ', complet' : ''})`}</option>`).join('')}`;
   const IMPORT = `<details class="guide" ${parts.length ? '' : 'open'}><summary><span><strong>Importer les inscrits</strong><span class="small muted">Depuis la billetterie (CSV) ou un copier-coller</span></span></summary>
       <div class="fold">
       <label for="jfile">Fichier CSV</label><input type="file" id="jfile" accept=".csv,.txt,.tsv">
@@ -195,15 +199,42 @@ async function inscritsTab(box, jp) {
     </div></details>
     ${parts.length ? IMPORT : ''}`;
 
+  // Créneaux publiés ou créneau complet : on demande avant d'agir. Sinon, le choix s'enregistre tout de suite.
+  const askMove = (sel) => {
+    const tr = sel.closest('tr'); const p = parts.find((x) => String(x.id) === tr.dataset.id); const zone = tr.querySelector('[data-move]');
+    const to = slots.find((s) => String(s.id) === sel.value); const live = p.status !== 'annule';
+    const full = !!to && live && slotFull(to.n, cap);
+    const tell = !!to && live && visible && !!p.email && V.mail_ready;
+    const cancel = () => { sel.value = p.slot_id ?? ''; zone.innerHTML = ''; };
+    const go = async (notify) => {
+      zone.querySelectorAll('button').forEach((b) => { b.disabled = true; }); // un double clic enverrait deux e-mails
+      try {
+        const r = await api(`/participants/${p.id}`, { method: 'PATCH', body: { slot_id: to ? to.id : null, from: p.slot_id, over: full, notify } });
+        const lost = notify && !r.told?.sent;
+        toast(`${p.first_name} ${p.last_name} : ${to ? slotName(to) : 'sans créneau'}${r.group_no ? `, groupe ${r.group_no}` : ''}${notify ? (lost ? '. Changement fait, mais l\'e-mail n\'est pas parti' : ', e-mail envoyé') : ''}`, lost ? 'error' : undefined);
+        const q = box.querySelector('#jq').value; await inscritsTab(box, jp);
+        const field = box.querySelector('#jq'); field.value = q; field.dispatchEvent(new Event('input'));
+      } catch (e) { toast(e.message, 'error'); cancel(); }
+    };
+    if ((to?.id ?? null) === p.slot_id) { cancel(); return; }
+    if (!full && !(visible && p.slot_id)) { go(false); return; }
+    zone.innerHTML = `<div class="alert ${full ? 'warn' : 'info'} small" style="max-width:340px">
+      ${full ? `<strong>Ce créneau est complet</strong> (${to.n} inscrits pour ${cap} places).` : `<strong>${to ? 'Changer de créneau ?' : 'Retirer de son créneau ?'}</strong>`}
+      Une demande d'échange en cours sera fermée. Si cette personne s'est mise avec des amis, eux gardent leur créneau.${live && !p.email && to && visible ? ' Il n\'y a pas d\'adresse e-mail : à prévenir toi-même.' : ''}
+      <div class="row" style="margin-top:8px;gap:6px">${tell ? `<button class="small primary" data-go="1">${full ? 'Placer quand même et prévenir' : 'Changer et prévenir par e-mail'}</button>` : ''}
+        <button class="small ${tell ? '' : 'primary'}" data-go="">${tell ? 'Sans prévenir' : full ? 'Placer quand même' : 'Confirmer'}</button><button class="small quiet" data-no>Annuler</button></div></div>`;
+    zone.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(!!b.dataset.go)));
+    zone.querySelector('[data-no]').addEventListener('click', cancel);
+  };
   const drawRows = (q = '') => {
     box.querySelector('#jrows').innerHTML = parts.filter((p) => !q || `${p.last_name} ${p.first_name} ${p.email}`.toLowerCase().includes(q.toLowerCase())).map((p) => `<tr data-id="${p.id}" ${p.status === 'annule' ? 'style="opacity:.5"' : ''}>
       <td><strong>${esc(p.last_name)}</strong> ${esc(p.first_name)}<div class="small muted">${esc(p.email || '')}</div></td>
-      <td><select data-pslot aria-label="Créneau">${slotOpts(p.slot_id)}</select><div class="small faint">${esc(/^https?:/.test(p.slot_label || '') ? '' : p.slot_label || '')}</div></td>
+      <td><select data-pslot aria-label="Créneau">${moveOpts(p.slot_id)}</select><div data-move></div><div class="small faint">${esc(/^https?:/.test(p.slot_label || '') ? '' : p.slot_label || '')}</div></td>
       <td class="num">${p.group_no ? `<strong>${p.group_no}</strong>` : '<span class="faint">à former</span>'}</td>
       <td><span class="code">${esc(p.code)}</span></td>
       <td><select data-pstatus aria-label="Statut"><option value="inscrit" ${p.status === 'inscrit' ? 'selected' : ''}>Inscrit</option><option value="annule" ${p.status === 'annule' ? 'selected' : ''}>Annulé</option></select></td>
       <td><button class="small" data-copy>Copier le lien</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucun inscrit.</td></tr>';
-    box.querySelectorAll('[data-pslot]').forEach((s) => s.addEventListener('change', async () => { await api(`/participants/${s.closest('tr').dataset.id}`, { method: 'PATCH', body: { slot_id: s.value ? Number(s.value) : null } }); toast('Créneau modifié. Pense à reformer les groupes.'); }));
+    box.querySelectorAll('[data-pslot]').forEach((s) => s.addEventListener('change', () => askMove(s)));
     box.querySelectorAll('[data-pstatus]').forEach((s) => s.addEventListener('change', async () => { await api(`/participants/${s.closest('tr').dataset.id}`, { method: 'PATCH', body: { status: s.value } }); toast('Statut modifié'); }));
     box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => { const p = parts.find((x) => String(x.id) === b.closest('tr').dataset.id); await navigator.clipboard?.writeText(link(p.code)); toast('Lien copié'); }));
   };

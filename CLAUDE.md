@@ -124,6 +124,10 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - `src/emargement-jp.js`, `public/js/emargement-jp.js`, migration 0021 (`jp_participants.checkin`, `checked_in_at`). Le QR code de la convocation ouvre `#/emargement/<jeton>`, réservé à l'équipe : il ne contient que le jeton, distinct du code d'accès, et reste le même après un échange de créneau. Onglet Émargement : liste par créneau et code d'accueil (`settings`, clé `jp_accueil:<id>`).
 - Le code d'accueil s'entre dans le même onglet de connexion que celui des ECOS et ouvre un compte `accueil_jp` (subject_id = id de la journée) : émargement de sa journée seulement, sans e-mail ni téléphone. Valable la veille et pendant la journée. Sans la migration, pas de QR code, le reste marche.
 
+## Changement de créneau par un organisateur (journées procédure)
+- Liste des inscrits, onglet Inscrits et créneaux : `src/changer-jp.js`, appelé par `PATCH /participants/:id` avec `slot_id`. Sans migration. Refusé si le créneau est complet (`jpCapacity`, seulement si la journée a des vœux), sauf `over`, demandé après confirmation ; refusé aussi si l'inscrit a bougé depuis l'affichage (`from`).
+- Groupes déjà formés sur le créneau d'arrivée : l'inscrit rejoint le moins rempli (`freeGroup`, testé), sans reformer les autres. Sa demande d'échange ouverte est fermée. E-mail (`echange_jp`, vaut annonce) seulement au clic sur « prévenir » et si les créneaux sont publiés.
+
 ## Échanges de créneau des journées procédure
 - `src/echanges-jp.js`, `public/js/echanges-jp.js`, table `jp_swaps` (migration 0019). Réglages dans `settings`, clé `jp_swaps:<id>` : fermés par défaut, puis jusqu'à 48 h avant la première des deux convocations (`cleanSwapRules`, `jpSwapWindow`, testées). Jamais avant la publication des créneaux.
 - Plus simple que les ECOS : pas de proposition à une demande incompatible. Une demande est montrée sans nom aux seuls inscrits des créneaux recherchés ; sans créneau recherché, elle ne s'accepte qu'avec son code. Accepter échange créneau et groupe en une transaction, sans seconde confirmation. Appliquer une nouvelle attribution annule les demandes ouvertes.

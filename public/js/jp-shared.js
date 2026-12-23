@@ -346,6 +346,15 @@ export function formGroups(ids, duos, n) {
 // Places par créneau : le nombre fixé par les organisateurs, sinon des effectifs égaux
 export const jpCapacity = (rules, nPeople, nSlots) => rules?.capacity || Math.ceil(nPeople / Math.max(1, nSlots));
 
+// Un créneau sans nombre de places (journée sans vœux) n'est jamais complet
+export const slotFull = (n, cap) => cap != null && n >= cap;
+// Groupe où ajouter quelqu'un sur un créneau dont les groupes sont déjà formés : le moins rempli. null s'ils ne le sont pas encore.
+export function freeGroup(taken, n) {
+  if (!taken.length || !n) return null;
+  const size = Array(n).fill(0); for (const g of taken) if (g >= 1 && g <= n) size[g - 1] += 1;
+  return size.indexOf(Math.min(...size)) + 1;
+}
+
 export function checkJpWishes(slots, rules, wishes) {
   const w = Object.fromEntries(slots.map((s) => [s.id, [0, 1, 2].includes(wishes?.[s.id]) ? wishes[s.id] : 1]));
   const ideal = slots.filter((s) => w[s.id] === 2).length;
