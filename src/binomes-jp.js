@@ -4,6 +4,7 @@
 // done (accepté), cancelled (code retiré), broken (binôme annulé : l'un l'a demandé ou ils n'ont plus le même créneau).
 import { layout, sendMails, siteUrl, getSettings } from './mail.js';
 import { loadWishRules } from './voeux-jp.js';
+import { openRequests, logClosed } from './demandes-jp.js';
 import { jpSlotVisible, cleanDuoRules, jpDuoWindow } from '../public/js/jp-shared.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -23,6 +24,11 @@ export async function syncDuos(c, jpId, movers = [], gone = null) {
     const bad = duos.filter((d) => !d.sa || d.sa !== d.sb || d.ta === 'annule' || d.tb === 'annule' || (gone && [d.a, d.b].includes(gone)));
     if (bad.length) {
       await db.batch(bad.map((d) => db.prepare("UPDATE jp_duos SET status = 'broken' WHERE id = ?").bind(d.id)));
+      for (const d of bad) {
+        const left = d.ta === 'annule' || d.tb === 'annule' || (gone && [d.a, d.b].includes(gone));
+        const mover = [d.a, d.b].filter((x) => movers.includes(x));
+        await logClosed(db, 'duo', [d.id], left ? 'inscription_annulee' : 'creneaux_differents', mover.length === 1 ? mover[0] : null);
+      }
       const tell = bad.filter((d) => movers.includes(d.a) !== movers.includes(d.b)).map((d) => (movers.includes(d.a) ? d.b : d.a));
       if (tell.length) later(c, tellBroken(c, jpId, tell));
     }
@@ -114,9 +120,12 @@ export function registerJpDuos(app, h) {
     const duo = await current(db, p.id);
     if (duo) {
       await run(db, "UPDATE jp_duos SET status = 'broken' WHERE id = ?", duo.id);
+      await logClosed(db, 'duo', [duo.id], 'annule', p.id);
       later(c, tellBroken(c, p.jp_id, [duo.participant_id === p.id ? duo.partner_id : duo.participant_id]));
     }
+    const before = await openRequests(db, 'duo', { ids: [p.id] });
     await run(db, "UPDATE jp_duos SET status = 'cancelled' WHERE participant_id = ? AND status = 'open'", p.id);
+    await logClosed(db, 'duo', before, 'retiree', p.id);
     return c.json({ ok: true });
   });
 
@@ -138,6 +147,7 @@ export function registerJpDuos(app, h) {
     const ctx = await me(c); const { db, p } = ctx;
     const o = await offerFor(ctx, (await c.req.json()).code);
     // Une seule transaction : le code n'est pris que si rien n'a changé et si aucun des deux n'a déjà un binôme
+    const before = await openRequests(db, 'duo', { ids: [p.id, o.owner_id] });
     const [claim] = await db.batch([
       db.prepare(`UPDATE jp_duos SET status = 'done', partner_id = ?, done_at = datetime('now') WHERE id = ? AND status = 'open'
         AND (SELECT COUNT(*) FROM jp_participants WHERE id IN (?, ?) AND slot_id = ? AND group_no IS NULL AND status != 'annule') = 2
@@ -147,6 +157,7 @@ export function registerJpDuos(app, h) {
         AND EXISTS (SELECT 1 FROM jp_duos z WHERE z.id = ? AND z.status = 'done' AND z.partner_id = ?)`).bind(p.id, o.owner_id, o.id, p.id),
     ]);
     if (!claim.meta.changes) throw httpError(409, 'Trop tard : ce code vient de changer. Recharge la page.');
+    await logClosed(db, 'duo', before, 'autre_binome', p.id);
     return c.json({ ok: true });
   });
 }
