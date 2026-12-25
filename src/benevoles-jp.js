@@ -3,12 +3,23 @@
 // Chacun s'inscrit par un lien public (ses demi-journées, les postes qui lui plaisent) ; les organisateurs le placent ensuite
 // sur un poste par créneau. Le placement est gardé sur la ligne du bénévole : assign = { <id du créneau>: <id du poste> }.
 import { layout, sendMails } from './mail.js';
+import { loadPlace } from './voeux-jp.js';
 import { cleanPosts, tidySlots } from '../public/js/jp-shared.js';
 
 const half = (t) => (String(t || '') < '12:00' ? 'matin' : 'après-midi');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 const MISSING = 'La table des bénévoles n\'existe pas encore : il faut coller la migration 0017 dans la console D1 (voir État du système).';
+
+// L'e-mail d'un bénévole placé : ses postes, les horaires et le lieu (s'il est rempli dans les réglages de la journée)
+export function posteMail(jp, place, p, mine) {
+  return { kind: 'benevole_jp_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
+    subject: `Ton poste aux ${jp.name}`,
+    html: layout({ title: `Bonjour ${p.first_name}`, intro: `Merci de venir aider aux <b>${esc(jp.name)}</b>. Voici où on t'attend :`,
+      rows: [...mine.map(({ s, post }) => [`${longDay(s.day)}, ${s.half}`, `${esc(post.name)}<br><span style="font-weight:normal;font-size:13px">début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
+        ...(place ? [['Lieu', esc(place)]] : [])],
+      after: 'Arrive une demi-heure avant le début : on t\'explique ton poste sur place.' }) };
+}
 
 export function registerJpBenevoles(app, h) {
   const { need, httpError, all, one, run, parse } = h;
@@ -122,15 +133,12 @@ export function registerJpBenevoles(app, h) {
     const db = c.env.DB;
     const { jp, slots, posts } = await context(db, c.req.param('id'));
     const people = (await all(db, 'SELECT * FROM jp_benevoles WHERE jp_id = ?', jp.id)).map(row);
+    const place = await loadPlace(db, jp.id);
     const msgs = [];
     for (const p of people) {
       const mine = slots.map((s) => ({ s, post: posts.find((x) => x.id === p.assign[s.id]) })).filter((x) => x.post);
       if (!mine.length) continue;
-      msgs.push({ kind: 'benevole_jp_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
-        subject: `Ton poste aux ${jp.name}`,
-        html: layout({ title: `Bonjour ${p.first_name}`, intro: `Merci de venir aider aux <b>${esc(jp.name)}</b>. Voici où on t'attend :`,
-          rows: mine.map(({ s, post }) => [`${longDay(s.day)}, ${s.half}`, `${esc(post.name)}<br><span style="font-weight:normal;font-size:13px">début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
-          after: 'Arrive une demi-heure avant le début : on t\'explique ton poste sur place.' }) });
+      msgs.push(posteMail(jp, place, p, mine));
     }
     if (!msgs.length) throw httpError(400, 'Personne n\'est encore placé sur un poste.');
     const r = await sendMails(c.env, db, msgs);

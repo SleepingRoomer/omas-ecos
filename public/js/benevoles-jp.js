@@ -186,7 +186,8 @@ export async function jpBenevolesTab(box, jp) {
       draw();
     });
     box.querySelector('#bn-notify')?.addEventListener('click', async () => {
-      if (!confirmBox('Envoyer à chaque bénévole placé un e-mail avec son poste, le jour et l\'heure ?')) return;
+      if (!confirmBox(jp.place ? `Envoyer à chaque bénévole placé un e-mail avec son poste, le jour, l'heure et le lieu ?\n\nLieu : ${jp.place}`
+        : 'Attention : le lieu n\'est pas rempli, il manquera dans l\'e-mail. Tu peux l\'ajouter dans l\'onglet Réglages.\n\nEnvoyer quand même à chaque bénévole placé son poste, le jour et l\'heure ?')) return;
       try { const r = await api(`/jp/${jp.id}/benevoles/notify`, { method: 'POST' }); toast(r.ready ? `${r.sent} e-mail(s) envoyé(s) sur ${r.total}` : `E-mails non configurés : rien n'est parti (${r.total} prévu(s))`, r.ready && r.sent === r.total ? 'ok' : 'error'); } catch (err) { toast(err.message, 'error'); }
     });
     box.querySelector('#bn-csv')?.addEventListener('click', () => downloadCsv(`benevoles-jp-${jp.id}.csv`, [['Nom', 'Prénom', 'E-mail', 'Téléphone', 'Année ou fonction', 'Demi-journées', 'Postes souhaités', 'Placé', 'Remarque'],
