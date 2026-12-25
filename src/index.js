@@ -12,7 +12,7 @@ import { registerJpRequests } from './demandes-jp.js';
 import { registerEmargementJp, jpByAccueilCode } from './emargement-jp.js';
 import { registerBenevoles } from './benevoles.js';
 import { registerBanque } from './banque.js';
-import { registerProgression } from './progression.js';
+import { registerProgression, fichesOpen } from './progression.js';
 import { registerMail, notifier } from './mail.js';
 import { examState, loadExamState, closedMessage } from './state.js';
 import { registerSystem, nightly, hourly } from './system.js';
@@ -268,10 +268,10 @@ app.post('/logout', async (c) => {
   return c.json({ ok: true });
 });
 
-app.get('/me', (c) => {
+app.get('/me', async (c) => {
   const s = c.get('session');
   if (!s) return c.json({ kind: null });
-  return c.json({ kind: s.kind, name: s.name, subject_id: s.subject_id, lead: !!s.lead });
+  return c.json({ kind: s.kind, name: s.name, subject_id: s.subject_id, lead: !!s.lead, ...(s.kind === 'participant' ? { fiches: await fichesOpen(c.env.DB, s) } : {}) });
 });
 
 // ---------- sessions d'ECOS (examens) ----------
