@@ -5,20 +5,22 @@
 import { layout, sendMails } from './mail.js';
 import { loadPlace } from './voeux-jp.js';
 import { loadWhatsapp, saveWhatsapp } from './whatsapp-jp.js';
-import { cleanPosts, tidySlots } from '../public/js/jp-shared.js';
+import { atelierNo, cleanPosts, tidySlots } from '../public/js/jp-shared.js';
 
 const half = (t) => (String(t || '') < '12:00' ? 'matin' : 'après-midi');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 const MISSING = 'La table des bénévoles n\'existe pas encore : il faut coller la migration 0017 dans la console D1 (voir État du système).';
 
-// L'e-mail d'un bénévole placé : ses postes, les horaires, le lieu et le groupe WhatsApp (s'ils sont remplis)
-export function posteMail(jp, place, p, mine, whatsapp = '') {
+// L'e-mail d'un bénévole placé : ses postes, les horaires, le lieu, les ateliers avec leur étage et le groupe WhatsApp (s'ils sont remplis)
+export function posteMail(jp, place, p, mine, whatsapp = '', ateliers = []) {
   return { kind: 'benevole_jp_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
     subject: `Ton poste aux ${jp.name}`,
     html: layout({ title: `Bonjour ${p.first_name}`, intro: `Merci de venir aider aux <b>${esc(jp.name)}</b>. Voici où on t'attend :`,
       rows: [...mine.map(({ s, post }) => [`${longDay(s.day)}, ${s.half}`, `${esc(post.name)}<br><span style="font-weight:normal;font-size:13px">début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
-        ...(place ? [['Lieu', esc(place)]] : [])],
+        ...(place ? [['Lieu', esc(place)]] : []),
+        // pour guider les groupes : tous les ateliers dans l'ordre, dès qu'un étage est rempli
+        ...(ateliers.some((a) => a.etage) ? [['Ateliers', `<span style="font-weight:normal;font-size:14px;line-height:1.7">${ateliers.map((a) => `<b>${esc(atelierNo(a.code))}. ${esc(a.title || 'Atelier')}</b>${a.etage ? ` : ${esc(a.etage)}` : ''}`).join('<br>')}</span>`]] : [])],
       button: whatsapp ? { url: whatsapp, label: 'Rejoindre le groupe WhatsApp' } : null,
       after: 'Arrive une demi-heure avant le début : on t\'explique ton poste sur place.' }) };
 }
@@ -142,12 +144,13 @@ export function registerJpBenevoles(app, h) {
     const db = c.env.DB;
     const { jp, slots, posts } = await context(db, c.req.param('id'));
     const people = (await all(db, 'SELECT * FROM jp_benevoles WHERE jp_id = ?', jp.id)).map(row);
-    const [place, whatsapp] = await Promise.all([loadPlace(db, jp.id), loadWhatsapp(db, 'benevoles', jp.id)]);
+    const [place, whatsapp, ateliers] = await Promise.all([loadPlace(db, jp.id), loadWhatsapp(db, 'benevoles', jp.id),
+      all(db, "SELECT code, title, json_extract(content, '$.etage') AS etage FROM jp_ateliers WHERE jp_id = ? AND active = 1 ORDER BY position, code", jp.id)]);
     const msgs = [];
     for (const p of people) {
       const mine = slots.map((s) => ({ s, post: posts.find((x) => x.id === p.assign[s.id]) })).filter((x) => x.post);
       if (!mine.length) continue;
-      msgs.push(posteMail(jp, place, p, mine, whatsapp));
+      msgs.push(posteMail(jp, place, p, mine, whatsapp, ateliers));
     }
     if (!msgs.length) throw httpError(400, 'Personne n\'est encore placé sur un poste.');
     const r = await sendMails(c.env, db, msgs);

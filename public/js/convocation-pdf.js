@@ -185,7 +185,7 @@ export function ecosConvocation(C, qr, time) {
 
 // Journées procédure : R est la réponse de /me/journee. Seule l'heure de convocation est annoncée ; le parcours s'ajoute une fois publié.
 export function jpConvocation(R, time, no, qr = null) {
-  const steps = [...(R.parcours || []).map((t) => [t.start, `${time(t.start)} à ${time(t.end)}`, `Atelier ${no(t.code)} : ${t.title || ''}`]),
+  const steps = [...(R.parcours || []).map((t) => [t.start, `${time(t.start)} à ${time(t.end)}`, `Atelier ${no(t.code)} : ${t.title || ''}${t.etage ? `, ${t.etage}` : ''}`]),
     ...(R.parcours ? R.pauses || [] : []).map((b) => [b.start, `${time(b.start)} à ${time(b.end)}`, b.label])]
     .sort((a, b) => a[0].localeCompare(b[0])).map((r) => r.slice(1));
   return {

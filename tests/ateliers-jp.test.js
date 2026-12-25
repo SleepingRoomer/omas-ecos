@@ -1,7 +1,7 @@
 // Numéros des ateliers d'une journée procédure : toujours à la suite, et les intervenants suivent
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renumberAteliers, renameAnimators, atelierTeam } from '../public/js/jp-shared.js';
+import { moveAtelier, renumberAteliers, renameAnimators, atelierTeam } from '../public/js/jp-shared.js';
 
 const at = (code, position, active = 1) => ({ code, position, active });
 
@@ -21,4 +21,11 @@ test('les intervenants placés suivent leur atelier, même quand deux numéros s
   assert.deepEqual(atelierTeam(out, 'P3'), atelierTeam(an, 'P2'));
   assert.deepEqual(atelierTeam(out, 'P2'), atelierTeam(an, 'P3'));
   assert.deepEqual(renameAnimators({}, { P7: 'P6' }), {});
+});
+
+test('changer le numéro d\'un atelier : il prend la place, les autres se décalent, les inactifs restent à la fin', () => {
+  const L = [1, 2, 3, 4].map((id) => ({ id, active: 1 })).concat({ id: 9, active: 0 });
+  assert.deepEqual(moveAtelier(L, 4, 2), [1, 4, 2, 3, 9]);
+  assert.deepEqual(moveAtelier(L, 1, 4), [2, 3, 4, 1, 9]);
+  assert.deepEqual(moveAtelier(L, 2, 2), [1, 2, 3, 4, 9]);
 });

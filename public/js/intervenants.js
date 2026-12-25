@@ -164,7 +164,7 @@ export async function intervenantsTab(box, jp) {
         <div class="row"><input id="iv-wa-url" value="${esc(waDraft)}" maxlength="200" inputmode="url" autocomplete="off" placeholder="https://chat.whatsapp.com/…" style="flex:1 1 240px"><button class="small primary">Enregistrer le lien</button></div>
         <p class="small muted" style="margin:6px 0 0">Dans WhatsApp : infos du groupe, puis « Inviter via un lien ». Les intervenants placés le reçoivent dans leur e-mail, qui précise que ceux déjà dans le groupe n'ont rien à faire. Vide le champ pour le retirer.</p></form>
       <div class="row" style="margin-top:12px"><button class="small" id="iv-notify">Prévenir les intervenants placés</button>
-        <span class="small muted">Un e-mail à chacun : son ou ses ateliers, le jour, l'heure, le lieu${whatsapp ? ' et le lien du groupe WhatsApp' : ''}.</span></div>`
+        <span class="small muted">Un e-mail à chacun : son ou ses ateliers avec l'étage, le jour, l'heure, le lieu${whatsapp ? ' et le lien du groupe WhatsApp' : ''}.</span></div>`
       : '<p class="alert info">Ajoute d\'abord les jours (Réglages) et les ateliers pour placer les intervenants.</p>'}
 
       <h2>Inscrits</h2>

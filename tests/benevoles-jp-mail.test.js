@@ -30,3 +30,10 @@ test('lien WhatsApp : seules les invitations de groupe passent', () => {
   assert.equal(cleanWhatsapp(''), '');
   for (const bad of ['https://exemple.org/AbCdEf123456', 'https://chat.whatsapp.com.exemple.org/AbCdEf123456', 'https://chat.whatsapp.com/', 'javascript:alert(1)', 'bonjour']) assert.equal(cleanWhatsapp(bad), null, bad);
 });
+
+test('ateliers et étages pour guider les groupes, seulement si un étage est rempli', () => {
+  const ats = [{ code: 'P1', title: 'Suture', etage: 'Sous-sol (-1)' }, { code: 'P2', title: 'Otoscopie', etage: '1er étage' }];
+  const { html } = posteMail(jp, 'Paris', p, mine, '', ats);
+  assert.match(html, /1\. Suture<\/b> : Sous-sol \(-1\)<br><b>2\. Otoscopie<\/b> : 1er étage/);
+  assert.doesNotMatch(posteMail(jp, 'Paris', p, mine, '', ats.map((a) => ({ ...a, etage: '' }))).html, /Ateliers/);
+});
