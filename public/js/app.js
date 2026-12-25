@@ -18,7 +18,7 @@ function renderNav() {
       : [['#/redaction', 'Mes stations et ateliers']],
     evaluateur: [['#/eval', 'Ma salle']],
     etudiant: [['#/resultats', 'Mon espace'], ['#/fiches', 'Fiches procédures', 'Fiches']],
-    participant: [['#/journee', 'Ma journée'], ['#/fiches', 'Fiches procédures', 'Fiches']],
+    participant: [['#/journee', 'Ma journée'], ...(state.me?.fiches ? [['#/fiches', 'Fiches procédures', 'Fiches']] : [])],
     benevole: [['#/benevole', 'Mon espace']],
     accueil_jp: [['#/emargement', 'Émargement']],
     accueil: [['#/accueil', 'Émargement'], ['#/brief', 'Brief'], ['#/conduite', 'Chrono'], ['#/etiquettes', 'Étiquettes']],

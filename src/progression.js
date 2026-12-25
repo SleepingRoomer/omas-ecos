@@ -2,12 +2,26 @@
 import { FICHES, FICHES_META } from './fiches-data.js';
 import { emailHash } from './rgpd.js';
 
+// Tous les membres lisent les fiches, sauf un inscrit de journée procédure tant que les points clés ne sont pas publiés
+export async function fichesOpen(db, session) {
+  if (session.kind !== 'participant') return true;
+  const r = await db.prepare('SELECT j.keypoints_published AS k FROM jp_participants p JOIN jp_days j ON j.id = p.jp_id WHERE p.id = ?').bind(session.subject_id).first();
+  return !!r?.k;
+}
+
 export function registerProgression(app, h) {
   const { need, httpError, all, one } = h;
   const MEMBERS = ['etudiant', 'participant', 'admin', 'benevole', 'auteur'];
 
-  app.get('/fiches', need(...MEMBERS), (c) => c.json({ meta: FICHES_META, fiches: FICHES.map(({ html, ...f }) => f) }));
-  app.get('/fiches/:id', need(...MEMBERS), (c) => {
+  // Inscrits d'une journée procédure : fiches ouvertes avec les points clés (case cochée le soir de la journée)
+  const openFor = async (c) => {
+    if (await fichesOpen(c.env.DB, c.get('session'))) return;
+    throw httpError(403, 'Les fiches procédures seront disponibles après ta journée.');
+  };
+
+  app.get('/fiches', need(...MEMBERS), async (c) => { await openFor(c); return c.json({ meta: FICHES_META, fiches: FICHES.map(({ html, ...f }) => f) }); });
+  app.get('/fiches/:id', need(...MEMBERS), async (c) => {
+    await openFor(c);
     const i = FICHES.findIndex((f) => f.id === c.req.param('id'));
     if (i < 0) throw httpError(404, 'Fiche introuvable');
     return c.json({ ...FICHES[i], prev: FICHES[i - 1]?.id || null, next: FICHES[i + 1]?.id || null });
