@@ -1,6 +1,6 @@
 import { api, esc, nl, toast, fmt, frDate, longDate, setTitle, downloadCsv, parseTable, confirmBox, plate, atelierPlate, disc, daysLabel, daysPicker } from './ui.js';
 import { DISCIPLINES } from './shared.js';
-import { JP_STATUSES, ATELIER_EMOJIS, atelierNo, renumberAteliers, jpSteps, jpCapacity, jpSlotVisible, slotFull, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
+import { ETAGES, moveAtelier, JP_STATUSES, ATELIER_EMOJIS, atelierNo, renumberAteliers, jpSteps, jpCapacity, jpSlotVisible, slotFull, atelierNeed, atelierTeam, whenLabel, parisToday } from './jp-shared.js';
 import { state } from './app.js';
 
 const link = (code) => `${location.origin}/#/?role=etudiant&code=${code}`;
@@ -121,19 +121,29 @@ async function ateliersTab(box, jp) {
     ${Object.keys(renumberAteliers(ats)).length ? '<p class="alert warn row between"><span>Les numéros des ateliers ne se suivent pas.</span><button class="small" id="renum">Renuméroter</button></p>' : ''}
     <div class="row" style="margin:0 0 12px"><span class="spacer"></span><button id="add" class="small">Ajouter un atelier</button></div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Atelier</th><th>Pictogramme</th><th>Fiche</th><th>Référent</th><th>Relecture</th><th>Étape</th><th></th></tr></thead>
+      <thead><tr><th>Atelier</th><th>Pictogramme</th><th>Fiche et étage</th><th>Référent</th><th>Relecture</th><th>Étape</th><th></th></tr></thead>
       <tbody>${ats.map((a) => `<tr data-id="${a.id}" ${a.active ? '' : 'style="opacity:.5"'}>
-        <td><div class="row" style="flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'lg')}<label class="check small" style="margin:0;font-weight:400"><input type="checkbox" data-f="active" ${a.active ? 'checked' : ''}> actif</label></div></td>
+        <td><div class="row" style="flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'lg')}<label class="check small" style="margin:0;font-weight:400"><input type="checkbox" data-f="active" ${a.active ? 'checked' : ''}> actif</label></div>
+          ${a.active && n > 1 ? `<label class="small" style="display:flex;align-items:center;gap:6px;margin:8px 0 0;font-weight:400">Numéro <select data-place style="width:auto" aria-label="Numéro de l'atelier ${esc(a.title || 'sans titre')}">${Array.from({ length: n }, (_, i) => `<option ${String(i + 1) === atelierNo(a.code) ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}</td>
         <td><input type="text" data-f="emoji" value="${esc(a.emoji || '')}" maxlength="8" style="width:64px;font-size:1.3rem;text-align:center" aria-label="Pictogramme de l'atelier ${esc(atelierNo(a.code))}"></td>
-        <td style="min-width:220px"><strong>${esc(a.title || 'Sans titre')}</strong>${a.discipline ? `<div class="small muted">${disc(a.discipline)}</div>` : ''}</td>
+        <td style="min-width:220px"><strong>${esc(a.title || 'Sans titre')}</strong>${a.discipline ? `<div class="small muted">${disc(a.discipline)}</div>` : ''}
+          <input type="text" data-f="etage" list="etages" value="${esc(a.etage || '')}" maxlength="60" placeholder="Étage ou salle" style="margin-top:6px" aria-label="Étage de l'atelier ${esc(a.title || 'sans titre')}"></td>
         <td>${sel('author_id', a.author_id, 'Référent')}</td><td>${sel('reviewer_id', a.reviewer_id, 'Relecteur')}</td>
         <td style="min-width:140px"><select data-f="status" aria-label="Étape">${Object.entries(JP_STATUSES).map(([k, l]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${l}</option>`).join('')}</select>${jpRail(a.status)}</td>
         <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn small" href="#/atelier/${a.id}">Ouvrir</a><button class="small quiet" data-delat aria-label="Supprimer l'atelier ${esc(a.title || 'sans titre')}">Supprimer</button></div></td></tr>`).join('')}</tbody></table></div>
+    <datalist id="etages">${ETAGES.map((e) => `<option value="${e}">`).join('')}</datalist>
     <div class="row" style="margin-top:12px"><a class="btn" href="#/admin/jp/${jp.id}/affiches" target="_blank">Imprimer les affiches des ateliers</a></div>
+    <p class="small muted">Change le numéro d'un atelier pour le déplacer : les autres se décalent et les intervenants placés le suivent. Les groupes restent les mêmes, mais leur ordre de passage change : préviens les inscrits s'ils ont déjà vu leur parcours, et réimprime plannings et affiches. L'étage s'affiche dans le parcours des inscrits et dans les e-mails des bénévoles et des intervenants.</p>
     <p class="small muted">Le pictogramme s'affiche partout à la place du code, avec le numéro de l'atelier. Le référent est l'un des animateurs de l'atelier : il prépare la fiche avec les autres, puis l'envoie en relecture. Un atelier inactif sort de la rotation mais garde sa fiche ; un atelier supprimé est perdu. Dans les deux cas, les numéros se remettent à la suite (réimprime les affiches si besoin) et les groupes déjà formés sont à refaire.</p>`;
   box.querySelector('#renum')?.addEventListener('click', async () => {
     try { await api(`/jp/${jp.id}/ateliers/renumber`, { method: 'POST' }); toast('Ateliers renumérotés'); ateliersTab(box, jp); } catch (err) { toast(err.message, 'error'); }
   });
+  box.querySelectorAll('[data-place]').forEach((i) => i.addEventListener('change', async () => {
+    box.querySelectorAll('[data-place]').forEach((x) => { x.disabled = true; });
+    try { await api(`/jp/${jp.id}/ateliers/order`, { method: 'PUT', body: { ids: moveAtelier(ats, Number(i.closest('tr').dataset.id), Number(i.value)) } }); toast('Ordre enregistré'); }
+    catch (err) { toast(err.message, 'error'); }
+    ateliersTab(box, jp);
+  }));
   box.querySelectorAll('[data-delat]').forEach((b) => b.addEventListener('click', async () => {
     const a = ats.find((x) => String(x.id) === b.closest('tr').dataset.id);
     if (!confirmBox(`Supprimer définitivement « ${a.title || 'Sans titre'} » ? Sa fiche et ses commentaires sont perdus, et les intervenants placés dessus sont libérés.${a.active ? ' Les groupes déjà formés seront à refaire.' : ''}\n\nPour le retirer sans perdre la fiche, décoche plutôt « actif ».`)) return;
@@ -346,7 +356,7 @@ async function planningTab(box, jp) {
       <a class="btn" href="#/admin/jp/${jp.id}/imprimer" target="_blank">Imprimer les plannings</a>
       <span class="small muted">${P.ateliers.length} groupes par créneau, répartis par ordre alphabétique et à effectifs égaux${nDuos ? `, en gardant ensemble ${nDuos > 1 ? `les ${nDuos} binômes` : 'le binôme'}` : ''}.</span></div>
     ${duosOpen(B) && missing ? `<p class="alert info">Les inscrits peuvent former des binômes jusqu'au ${new Date(B.rules.until).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} : attends cette date pour former les groupes.</p>` : ''}
-    <div class="panel" style="padding:14px 18px"><div class="tags">${P.ateliers.map((a) => `<span class="row" style="gap:10px;flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'sm')}${esc(a.title || '')}</span>`).join('')}</div></div>
+    <div class="panel" style="padding:14px 18px"><div class="tags">${P.ateliers.map((a) => `<span class="row" style="gap:10px;flex-wrap:nowrap">${atelierPlate(a.code, a.emoji, 'sm')}<span>${esc(a.title || '')}${a.etage ? ` <span class="small muted">${esc(a.etage)}</span>` : ''}</span></span>`).join('')}</div></div>
     ${breaksPanel(P)}
     ${P.slots.map((s) => `<section class="panel">
       <div class="row between"><h2 style="margin:0">${frDate(s.day)}, ${hm(s.start_time)} à ${hm(s.end)}</h2>
@@ -384,8 +394,8 @@ async function printPlanning(app, jp) {
     ${P.slots.map((s) => `<div class="sheet landscape">
       <div class="print-head"><span>${esc(jp.name)}</span><span>${frDate(s.day)}, ${hm(s.start_time)} à ${hm(s.end)}, convocation ${hm(s.convocation)}</span></div>
       <table class="paper-grid" style="width:100%"><thead><tr><th>Horaire</th>${s.groups.map((g) => `<th>Groupe ${g.group}</th>`).join('')}</tr></thead><tbody>
-      ${s.turns.map((t) => `<tr><td><strong>${hm(t.start)}</strong> à ${hm(t.end)}</td>${t.by_group.map((ai) => `<td>${esc(P.ateliers[ai]?.emoji || '')} <strong>${esc(atelierNo(P.ateliers[ai]?.code))}</strong> ${esc(P.ateliers[ai]?.title || '')}</td>`).join('')}</tr>${pausesAfter(s.pauses, t.turn).map((b) => `<tr><td><strong>${hm(b.start)}</strong> à ${hm(b.end)}</td><td colspan="${s.groups.length}" style="text-align:center"><em>${esc(b.label)}</em></td></tr>`).join('')}`).join('')}</tbody></table>
-      <h2>Intervenants</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')} : ${esc(teamLine(a, s))}`).join('<br>')}</p>
+      ${s.turns.map((t) => `<tr><td><strong>${hm(t.start)}</strong> à ${hm(t.end)}</td>${t.by_group.map((ai) => `<td>${esc(P.ateliers[ai]?.emoji || '')} <strong>${esc(atelierNo(P.ateliers[ai]?.code))}</strong> ${esc(P.ateliers[ai]?.title || '')}${P.ateliers[ai]?.etage ? `<br><em>${esc(P.ateliers[ai].etage)}</em>` : ''}</td>`).join('')}</tr>${pausesAfter(s.pauses, t.turn).map((b) => `<tr><td><strong>${hm(b.start)}</strong> à ${hm(b.end)}</td><td colspan="${s.groups.length}" style="text-align:center"><em>${esc(b.label)}</em></td></tr>`).join('')}`).join('')}</tbody></table>
+      <h2>Intervenants</h2><p>${P.ateliers.map((a) => `<strong>${esc(a.emoji || '')} ${esc(atelierNo(a.code))}.</strong> ${esc(a.title || '')}${a.etage ? ` (${esc(a.etage)})` : ''} : ${esc(teamLine(a, s))}`).join('<br>')}</p>
       <h2>Groupes</h2><table class="paper-grid" style="width:100%"><tr>${s.groups.map((g) => `<td style="vertical-align:top"><strong>Groupe ${g.group}</strong><br>${g.members.map(esc).join('<br>')}</td>`).join('')}</tr></table>
     </div>`).join('')}`;
 }
@@ -399,6 +409,7 @@ async function printPosters(app, jp) {
       ${a.emoji ? `<div class="big-emo">${esc(a.emoji)}</div>` : ''}
       <div class="big-no">Atelier ${esc(atelierNo(a.code))}</div>
       <div class="big-title">${esc(a.title || '')}</div>
+      ${a.etage ? `<div class="big-sub">${esc(a.etage)}</div>` : ''}
       <div class="big-sub">${esc(jp.name)}</div></div>`).join('')}`;
 }
 
@@ -624,10 +635,10 @@ export async function participantView(app) {
       <p class="small muted">Chaque atelier dure ${R.jp.atelier_minutes} minutes. Entre deux ateliers, tu as quelques minutes pour changer de salle.</p>
       ${R.parcours.map((t, i) => `<div class="st-res" style="margin:8px 0"><div style="display:grid;grid-template-columns:90px auto minmax(0,1fr);gap:14px;align-items:center;padding:12px 14px">
         <span class="num"><strong>${hm(t.start)}</strong><br><span class="faint small">à ${hm(t.end)}</span></span>${atelierPlate(t.code, t.emoji, 'lg')}
-        <span class="what"><strong>${esc(t.title || '')}</strong>${t.discipline ? `<span>${disc(t.discipline)}</span>` : ''}</span></div></div>${pausesAfter(R.pauses, i + 1).map((b) => `<p class="alert info" style="margin:8px 0"><strong>${hm(b.start)} à ${hm(b.end)}</strong> : ${esc(b.label)}</p>`).join('')}`).join('')}` : ''}
+        <span class="what"><strong>${esc(t.title || '')}</strong>${t.etage ? `<span><strong>${esc(t.etage)}</strong></span>` : ''}${t.discipline ? `<span>${disc(t.discipline)}</span>` : ''}</span></div></div>${pausesAfter(R.pauses, i + 1).map((b) => `<p class="alert info" style="margin:8px 0"><strong>${hm(b.start)} à ${hm(b.end)}</strong> : ${esc(b.label)}</p>`).join('')}`).join('')}` : ''}
     ${R.slot ? '<div id="jduo"></div><div id="jswap"></div>' : ''}
     <h2>${R.jp.keypoints_published ? 'Les points clés de chaque atelier' : 'Les ateliers'}</h2>
-    ${R.ateliers.map((a) => `<details class="st-res" ${R.jp.keypoints_published ? '' : ''}><summary>${atelierPlate(a.code, a.emoji, 'lg')}<span class="what"><strong>${esc(a.title || '')}</strong>${a.discipline ? `<span>${disc(a.discipline)}</span>` : ''}</span><span></span></summary>
+    ${R.ateliers.map((a) => `<details class="st-res" ${R.jp.keypoints_published ? '' : ''}><summary>${atelierPlate(a.code, a.emoji, 'lg')}<span class="what"><strong>${esc(a.title || '')}</strong>${a.etage ? `<span>${esc(a.etage)}</span>` : ''}${a.discipline ? `<span>${disc(a.discipline)}</span>` : ''}</span><span></span></summary>
       <div class="body"><p>${nl(a.objectif)}</p>
         ${a.points_cles ? `<h3>Points clés</h3><p>${nl(a.points_cles)}</p>` : ''}
         ${a.grille?.length ? `<h3>Les gestes à maîtriser</h3><ul>${a.grille.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}

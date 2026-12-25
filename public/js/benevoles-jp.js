@@ -114,7 +114,7 @@ export async function jpBenevolesTab(box, jp) {
         <div class="row"><input id="bn-wa-url" value="${esc(waDraft)}" maxlength="200" inputmode="url" autocomplete="off" placeholder="https://chat.whatsapp.com/…" style="flex:1 1 240px"><button class="small primary">Enregistrer le lien</button></div>
         <p class="small muted" style="margin:6px 0 0">Dans WhatsApp : infos du groupe, puis « Inviter via un lien ». Les bénévoles placés le reçoivent dans leur e-mail. Vide le champ pour le retirer.</p></form>
       <div class="row" style="margin-top:12px"><button class="small" id="bn-notify">Prévenir les bénévoles placés</button>
-        <span class="small muted">Un e-mail à chacun : son poste, le jour, l'heure, le lieu${whatsapp ? ' et le lien du groupe WhatsApp' : ''}.</span></div>`
+        <span class="small muted">Un e-mail à chacun : son poste, le jour, l'heure, le lieu, les ateliers avec leur étage${whatsapp ? ' et le lien du groupe WhatsApp' : ''}.</span></div>`
       : '<p class="alert info">Ajoute d\'abord les jours de la journée (Réglages) pour placer les bénévoles.</p>'}
 
       <h2>Inscrits</h2>

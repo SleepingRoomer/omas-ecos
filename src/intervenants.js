@@ -19,7 +19,7 @@ export function atelierMail(jp, place, p, mine, whatsapp = '') {
   return { kind: 'intervenant_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
     subject: `Ton atelier aux ${jp.name}`,
     html: layout({ title: `Bonjour ${p.first_name}`, intro: `Merci de venir aux <b>${esc(jp.name)}</b>. Voici où tu interviens :`,
-      rows: [...mine.map(({ s, a }) => [`${longDay(s.day)}, ${s.half}`, `${esc(a?.emoji || '')} ${esc(a?.title || 'Atelier')}<br><span style="font-weight:normal;font-size:13px">début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
+      rows: [...mine.map(({ s, a }) => [`${longDay(s.day)}, ${s.half}`, `${esc(a?.emoji || '')} ${esc(a?.title || 'Atelier')}<br><span style="font-weight:normal;font-size:13px">${a?.etage ? `${esc(a.etage)}, ` : ''}début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
         ...(place ? [['Lieu', esc(place)]] : [])],
       button: whatsapp ? { url: whatsapp, label: 'Rejoindre le groupe WhatsApp' } : null,
       after: `${whatsapp ? 'Déjà dans le groupe WhatsApp ? Tu n\'as rien à faire.<br><br>' : ''}Arrive un quart d'heure avant le début : on te remet la fiche de l'atelier et le matériel sur place.` }) };
@@ -34,7 +34,7 @@ export function registerIntervenants(app, h) {
     if (!jp) throw httpError(404, 'Journée introuvable');
     const [slots, ateliers] = await Promise.all([
       all(db, 'SELECT id, day, start_time, animators FROM jp_slots WHERE jp_id = ? ORDER BY day, start_time', jp.id),
-      all(db, "SELECT code, title, position, json_extract(content, '$.emoji') AS emoji FROM jp_ateliers WHERE jp_id = ? AND active = 1 ORDER BY position, code", jp.id),
+      all(db, "SELECT code, title, position, json_extract(content, '$.emoji') AS emoji, json_extract(content, '$.etage') AS etage FROM jp_ateliers WHERE jp_id = ? AND active = 1 ORDER BY position, code", jp.id),
     ]);
     return { jp, slots: tidySlots(slots).map((s) => ({ id: s.id, day: s.day, start_time: s.start_time, half: half(s.start_time), animators: parse(s.animators, {}) })), ateliers };
   }

@@ -18,11 +18,21 @@ export function renameAnimators(animators, map) {
   const { _ids, ...names } = animators || {};
   return { ...ren(names), ...(_ids ? { _ids: ren(_ids) } : {}) };
 }
+// Déplace un atelier actif à la place voulue (1 = le premier) : rend tous les id dans le nouvel ordre, les inactifs à la fin
+export function moveAtelier(ateliers, id, place) {
+  const on = ateliers.filter((a) => a.active).map((a) => a.id).filter((x) => x !== id);
+  on.splice(Math.max(0, place - 1), 0, id);
+  return [...on, ...ateliers.filter((a) => !a.active).map((a) => a.id)];
+}
+// Étages proposés ; le champ reste libre (« 1er étage, salle 12 »)
+export const ETAGES = ['Sous-sol (-1)', 'Rez-de-chaussée', '1er étage', '2e étage', '3e étage'];
+export const cleanEtage = (v) => String(v || '').trim().slice(0, 60);
 export const atelierNo = (code) => String(code || '').replace(/\D/g, '') || String(code || '');
 
 export function emptyAtelier() {
   return {
     emoji: '',
+    etage: '',           // où il se tient ; se règle dans l'onglet Ateliers, pas dans la fiche
     objectif: '',
     ecos: '',
     deroule: { brief: '', demo: '', pratique: '', debrief: '' },

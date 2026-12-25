@@ -1,5 +1,5 @@
 // Journées procédure : routes de l'API
-import { normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators, formGroups } from '../public/js/jp-shared.js';
+import { cleanEtage, normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators, formGroups } from '../public/js/jp-shared.js';
 import { syncDuos } from './binomes-jp.js';
 import { accueilKey } from './emargement-jp.js';
 import { whatsappKey } from './whatsapp-jp.js';
@@ -101,7 +101,7 @@ export function registerJp(app, h) {
 
   // ---------- ateliers ----------
   const ATELIER_LIST = `SELECT a.id, a.jp_id, a.code, a.position, a.active, a.title, a.discipline, a.author_id, a.reviewer_id, a.status, a.updated_at,
-    json_extract(a.content, '$.emoji') AS emoji, json_extract(a.content, '$.intervenants') AS intervenants,
+    json_extract(a.content, '$.emoji') AS emoji, json_extract(a.content, '$.etage') AS etage, json_extract(a.content, '$.intervenants') AS intervenants,
     p.name AS author_name, r.name AS reviewer_name, j.name AS jp_name,
     (SELECT COUNT(*) FROM jp_reviews x WHERE x.atelier_id = a.id AND x.action = 'comment') AS n_comments
     FROM jp_ateliers a JOIN jp_days j ON j.id = a.jp_id
@@ -145,6 +145,18 @@ export function registerJp(app, h) {
   }
   app.post('/jp/:id/ateliers/renumber', need('admin'), async (c) => c.json({ moved: await renumber(c.env.DB, c.req.param('id')) }));
 
+  // Nouvel ordre : la liste de tous les ateliers de la journée. Les numéros suivent, avec les intervenants placés.
+  app.put('/jp/:id/ateliers/order', need('admin'), async (c) => {
+    const db = c.env.DB; const jpId = c.req.param('id');
+    const { ids } = await c.req.json();
+    const have = (await all(db, 'SELECT id FROM jp_ateliers WHERE jp_id = ?', jpId)).map((a) => a.id);
+    const next = Array.isArray(ids) ? [...new Set(ids.map(Number))] : [];
+    if (!have.length || next.length !== have.length || have.some((id) => !next.includes(id))) throw httpError(400, 'La liste des ateliers a changé : recharge la page.');
+    await batch(db, next.map((id, i) => db.prepare('UPDATE jp_ateliers SET position = ? WHERE id = ?').bind(i, id)));
+    await renumber(db, jpId);
+    return c.json({ ok: true });
+  });
+
   app.patch('/ateliers/:id', need('admin'), async (c) => {
     const b = await c.req.json();
     if (b.status && !JP_STATUSES[b.status]) throw httpError(400, 'Statut inconnu');
@@ -153,6 +165,7 @@ export function registerJp(app, h) {
       if (f in b) { sets.push(`${f} = ?`); vals.push(b[f] === '' ? null : b[f]); }
     }
     if ('emoji' in b) { sets.push("content = json_set(content, '$.emoji', ?)"); vals.push(String(b.emoji || '').trim()); }
+    if ('etage' in b) { sets.push("content = json_set(content, '$.etage', ?)"); vals.push(cleanEtage(b.etage)); }
     // autant de groupes que d'ateliers actifs : si leur nombre change, les groupes sont à reformer
     const a = 'active' in b ? await one(c.env.DB, 'SELECT jp_id, active FROM jp_ateliers WHERE id = ?', c.req.param('id')) : null;
     if (a && !!a.active !== !!b.active) await run(c.env.DB, 'UPDATE jp_participants SET group_no = NULL WHERE jp_id = ?', a.jp_id);
@@ -216,10 +229,10 @@ export function registerJp(app, h) {
     if (!a) throw httpError(404, 'Atelier introuvable');
     if (!rightsOf(c.get('session'), a).editable) throw httpError(403, 'Atelier non modifiable à cette étape');
     const b = await c.req.json();
-    // le nombre d'intervenants se règle dans l'onglet Intervenants : la fiche ne le change jamais
-    const { intervenants: _, ...fiche } = b.content || {};
-    const need = parse(a.content, {}).intervenants;
-    const content = normalizeAtelier(need ? { ...fiche, intervenants: need } : fiche);
+    // le nombre d'intervenants et l'étage se règlent dans les onglets Intervenants et Ateliers : la fiche ne les change jamais
+    const { intervenants: _, etage: _e, ...fiche } = b.content || {};
+    const { intervenants: need, etage } = parse(a.content, {});
+    const content = normalizeAtelier({ ...fiche, ...(need ? { intervenants: need } : {}), ...(etage ? { etage } : {}) });
     await run(db, "UPDATE jp_ateliers SET content = ?, title = ?, discipline = ?, updated_at = datetime('now') WHERE id = ?",
       JSON.stringify(content), b.title ?? a.title, b.discipline ?? a.discipline, a.id);
     return c.json({ ok: true, checks: atelierChecks({ ...a, title: b.title ?? a.title }, content) });
@@ -398,7 +411,7 @@ export function registerJp(app, h) {
       fixe: a.content.materiel.filter((m) => m.article).map((m) => ({ article: m.article, qte: (Number(m.qte) || 0) * a.content.postes })),
       conso: a.content.consommables.filter((m) => m.article).map((m) => ({ article: m.article, par_etudiant: Number(m.qte) || 0, qte: Math.ceil((Number(m.qte) || 0) * total * 1.2) })),
     }));
-    return { jp, breaks, ateliers: ateliers.map(({ content, ...a }) => ({ ...a, emoji: content.emoji, intervenants: atelierNeed(content) })), slots: out, material, participants: total };
+    return { jp, breaks, ateliers: ateliers.map(({ content, ...a }) => ({ ...a, emoji: content.emoji, etage: content.etage, intervenants: atelierNeed(content) })), slots: out, material, participants: total };
   }
 
   app.get('/jp/:id/plan', need('admin'), async (c) => c.json(await plan(c.env.DB, c.req.param('id'))));
@@ -429,9 +442,9 @@ export function registerJp(app, h) {
       wishes: myWishes(rules, P.slots, p),
       jp: { name: P.jp.name, keypoints_published: !!P.jp.keypoints_published, atelier_minutes: P.jp.atelier_minutes, place: await loadPlace(db, p.jp_id), n_ateliers: full.length },
       slot: slot ? { day: slot.day, start_time: slot.start_time, end: slot.end, convocation: slot.convocation } : null,
-      parcours: showPlan ? slot.turns.map((t) => { const a = full[t.by_group[p.group_no - 1]]; return { start: t.start, end: t.end, code: a.code, emoji: a.content.emoji, title: a.title, discipline: a.discipline }; }) : null,
+      parcours: showPlan ? slot.turns.map((t) => { const a = full[t.by_group[p.group_no - 1]]; return { start: t.start, end: t.end, code: a.code, emoji: a.content.emoji, etage: a.content.etage, title: a.title, discipline: a.discipline }; }) : null,
       pauses: showPlan ? slot.pauses : [],
-      ateliers: full.map((a) => ({ code: a.code, emoji: a.content.emoji, title: a.title, discipline: a.discipline, objectif: a.content.objectif,
+      ateliers: full.map((a) => ({ code: a.code, emoji: a.content.emoji, etage: a.content.etage, title: a.title, discipline: a.discipline, objectif: a.content.objectif,
         ...(P.jp.keypoints_published ? { points_cles: a.content.points_cles, grille: a.content.grille.filter(Boolean), references: a.content.references } : {}) })),
     });
   });
