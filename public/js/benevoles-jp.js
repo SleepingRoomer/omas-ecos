@@ -62,7 +62,7 @@ export async function publicJpBenevoleForm(app, jpId) {
 export async function jpBenevolesTab(box, jp) {
   const [R, slots] = await Promise.all([api(`/jp/${jp.id}/benevoles`), api(`/jp/${jp.id}/slots`)]);
   if (R.missing_migration) { box.innerHTML = '<p class="alert warn">La table des bénévoles n\'existe pas encore : il faut coller la migration 0017 dans la console D1 (voir État du système).</p>'; return; }
-  let posts = R.posts; const people = R.rows; let isOpen = R.open;
+  let posts = R.posts; const people = R.rows; let isOpen = R.open; let whatsapp = R.whatsapp || ''; let waDraft = whatsapp;
   const link = `${location.origin}/#/benevole-jp/${jp.id}`;
   let open = slots[0]?.id || null;
   let editing = !posts.length;
@@ -110,8 +110,11 @@ export async function jpBenevolesTab(box, jp) {
           <td><select data-b="${p.id}" aria-label="Poste de ${esc(name(p))}"><option value="">Pas placé</option>
             ${posts.map((x) => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''}>${wants(p, x.id) ? '★ ' : ''}${esc(x.name)}</option>`).join('')}</select></td></tr>`; }).join('')}
       </tbody></table></div>` : '<p class="panel">Aucun bénévole ne s\'est inscrit sur ce créneau pour l\'instant.</p>'}
+      <form class="panel" id="bn-wa" style="margin-top:14px"><label for="bn-wa-url" style="margin-top:0">Groupe WhatsApp des bénévoles <span class="hint">(facultatif)</span></label>
+        <div class="row"><input id="bn-wa-url" value="${esc(waDraft)}" maxlength="200" inputmode="url" autocomplete="off" placeholder="https://chat.whatsapp.com/…" style="flex:1 1 240px"><button class="small primary">Enregistrer le lien</button></div>
+        <p class="small muted" style="margin:6px 0 0">Dans WhatsApp : infos du groupe, puis « Inviter via un lien ». Les bénévoles placés le reçoivent dans leur e-mail. Vide le champ pour le retirer.</p></form>
       <div class="row" style="margin-top:12px"><button class="small" id="bn-notify">Prévenir les bénévoles placés</button>
-        <span class="small muted">Un e-mail à chacun : son poste, le jour et l'heure.</span></div>`
+        <span class="small muted">Un e-mail à chacun : son poste, le jour, l'heure, le lieu${whatsapp ? ' et le lien du groupe WhatsApp' : ''}.</span></div>`
       : '<p class="alert info">Ajoute d\'abord les jours de la journée (Réglages) pour placer les bénévoles.</p>'}
 
       <h2>Inscrits</h2>
@@ -185,9 +188,19 @@ export async function jpBenevolesTab(box, jp) {
       } catch (err) { toast(err.message, 'error'); }
       draw();
     });
+    box.querySelector('#bn-wa-url')?.addEventListener('input', (e) => { waDraft = e.target.value; });
+    box.querySelector('#bn-wa')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api(`/jp/${jp.id}/benevoles/whatsapp`, { method: 'PUT', body: { url: waDraft } });
+        whatsapp = r.url; waDraft = r.url; toast(whatsapp ? 'Lien WhatsApp enregistré' : 'Lien WhatsApp retiré'); draw();
+      } catch (err) { toast(err.message, 'error'); }
+    });
     box.querySelector('#bn-notify')?.addEventListener('click', async () => {
-      if (!confirmBox(jp.place ? `Envoyer à chaque bénévole placé un e-mail avec son poste, le jour, l'heure et le lieu ?\n\nLieu : ${jp.place}`
-        : 'Attention : le lieu n\'est pas rempli, il manquera dans l\'e-mail. Tu peux l\'ajouter dans l\'onglet Réglages.\n\nEnvoyer quand même à chaque bénévole placé son poste, le jour et l\'heure ?')) return;
+      if (waDraft.trim() !== whatsapp) { toast('Enregistre d\'abord le lien WhatsApp.', 'error'); return; }
+      const wa = `Groupe WhatsApp : ${whatsapp || 'pas de lien'}`;
+      if (!confirmBox(jp.place ? `Envoyer à chaque bénévole placé un e-mail avec son poste, le jour, l'heure et le lieu ?\n\nLieu : ${jp.place}\n${wa}`
+        : `Attention : le lieu n'est pas rempli, il manquera dans l'e-mail. Tu peux l'ajouter dans l'onglet Réglages.\n${wa}\n\nEnvoyer quand même à chaque bénévole placé son poste, le jour et l'heure ?`)) return;
       try { const r = await api(`/jp/${jp.id}/benevoles/notify`, { method: 'POST' }); toast(r.ready ? `${r.sent} e-mail(s) envoyé(s) sur ${r.total}` : `E-mails non configurés : rien n'est parti (${r.total} prévu(s))`, r.ready && r.sent === r.total ? 'ok' : 'error'); } catch (err) { toast(err.message, 'error'); }
     });
     box.querySelector('#bn-csv')?.addEventListener('click', () => downloadCsv(`benevoles-jp-${jp.id}.csv`, [['Nom', 'Prénom', 'E-mail', 'Téléphone', 'Année ou fonction', 'Demi-journées', 'Postes souhaités', 'Placé', 'Remarque'],

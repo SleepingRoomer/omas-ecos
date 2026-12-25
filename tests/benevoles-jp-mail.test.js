@@ -1,7 +1,7 @@
 // E-mail d'un bénévole de journée procédure : poste, horaire et lieu
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { posteMail } from '../src/benevoles-jp.js';
+import { posteMail, cleanWhatsapp } from '../src/benevoles-jp.js';
 
 const jp = { id: 1, name: 'Journées procédure' };
 const p = { first_name: 'Test', last_name: 'Fictif', email: 'test@exemple.org' };
@@ -15,3 +15,17 @@ test('le lieu est dans l\'e-mail du bénévole placé, échappé', () => {
 });
 
 test('sans lieu renseigné, pas de ligne vide', () => assert.doesNotMatch(posteMail(jp, '', p, mine).html, /Lieu/));
+
+test('groupe WhatsApp : bouton dans l\'e-mail seulement si le lien est rempli', () => {
+  const url = 'https://chat.whatsapp.com/AbCdEf123456GhIjKl';
+  assert.ok(posteMail(jp, 'Paris', p, mine, url).html.includes(`href="${url}"`));
+  assert.doesNotMatch(posteMail(jp, 'Paris', p, mine).html, /WhatsApp/);
+});
+
+test('lien WhatsApp : seules les invitations de groupe passent', () => {
+  const ok = 'https://chat.whatsapp.com/AbCdEf123456GhIjKl';
+  assert.equal(cleanWhatsapp(` ${ok}?mode=ac_t `), ok);
+  assert.equal(cleanWhatsapp('chat.whatsapp.com/AbCdEf123456GhIjKl'), ok);
+  assert.equal(cleanWhatsapp(''), '');
+  for (const bad of ['https://exemple.org/AbCdEf123456', 'https://chat.whatsapp.com.exemple.org/AbCdEf123456', 'https://chat.whatsapp.com/', 'javascript:alert(1)', 'bonjour']) assert.equal(cleanWhatsapp(bad), null, bad);
+});
