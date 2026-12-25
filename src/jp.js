@@ -4,7 +4,7 @@ import { syncDuos } from './binomes-jp.js';
 import { accueilKey } from './emargement-jp.js';
 import { whatsappKey } from './whatsapp-jp.js';
 import { loadWishRules, wishRulesKey, myWishes, loadPlace, placeKey, autoInvite } from './voeux-jp.js';
-import { checkMove, closeSwap, tellMoved } from './changer-jp.js';
+import { checkMove, closeSwap, tellMoved, moveGroup, tellGroup } from './changer-jp.js';
 
 export function registerJp(app, h) {
   const { need, httpError, all, one, run, freshCodes, multiInsert, batch, parse } = h;
@@ -320,8 +320,16 @@ export function registerJp(app, h) {
   });
 
   // Avec `slot_id` : change de créneau s'il reste de la place (ou avec `over`), `notify` envoie la nouvelle convocation
+  // Avec `group_no` seul : change de groupe dans le même créneau, les autres inscrits ne bougent pas
   app.patch('/participants/:id', need('admin'), async (c) => {
     const b = await c.req.json();
+    if ('group_no' in b && !('slot_id' in b)) {
+      const p = await one(c.env.DB, 'SELECT * FROM jp_participants WHERE id = ?', c.req.param('id'));
+      if (!p) throw httpError(404, 'Inscrit introuvable');
+      const r = await moveGroup(c.env.DB, p, b);
+      if (r.error) throw httpError(r.status, r.error);
+      return c.json({ ok: true, group_no: b.group_no, told: r.changed && b.notify ? await tellGroup(c, p.id) : null });
+    }
     const old = 'slot_id' in b ? await one(c.env.DB, 'SELECT * FROM jp_participants WHERE id = ?', c.req.param('id')) : null;
     if ('slot_id' in b && !old) throw httpError(404, 'Inscrit introuvable');
     const move = old ? await checkMove(c.env.DB, old, b) : null;

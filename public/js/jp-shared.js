@@ -365,6 +365,15 @@ export function freeGroup(taken, n) {
   return size.indexOf(Math.min(...size)) + 1;
 }
 
+// Changer un inscrit de groupe sans toucher aux autres : le message d'erreur, ou null si c'est possible. n : nombre de groupes du créneau.
+export function groupError(p, group, n) {
+  if (p.status === 'annule') return 'Cette inscription est annulée.';
+  if (!p.slot_id) return 'Cet inscrit n\'a pas de créneau : choisis-lui un créneau d\'abord.';
+  if (!p.group_no) return 'Les groupes de ce créneau ne sont pas encore formés.';
+  if (!Number.isInteger(group) || group < 1 || group > n) return 'Ce groupe n\'existe pas.';
+  return null;
+}
+
 export function checkJpWishes(slots, rules, wishes) {
   const w = Object.fromEntries(slots.map((s) => [s.id, [0, 1, 2].includes(wishes?.[s.id]) ? wishes[s.id] : 1]));
   const ideal = slots.filter((s) => w[s.id] === 2).length;

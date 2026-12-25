@@ -57,7 +57,7 @@ const ACTIONS = [
   [/^PUT \/people\/\d+\/lead$/, 'Responsable de rédaction désigné ou retiré'],
   [/^DELETE \/stations\/\d+$/, 'Suppression d\'une station'],
   [/^DELETE \/ateliers\/\d+$/, 'Suppression d\'un atelier'],
-  [/^PATCH \/participants\/\d+$/, 'Modification d\'un inscrit d\'une journée procédure (créneau, statut, coordonnées)'],
+  [/^PATCH \/participants\/\d+$/, 'Modification d\'un inscrit d\'une journée procédure (créneau, groupe, statut, coordonnées)'],
   [/^DELETE \/signups\/\d+$/, 'Retrait d\'un bénévole'],
   [/^POST \/volunteers\/\d+\/erase$/, 'Effacement d\'un bénévole (RGPD)'],
   [/^(POST|PATCH|DELETE) \/team/, 'Comptes des organisateurs'],

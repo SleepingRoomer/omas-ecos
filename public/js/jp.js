@@ -208,6 +208,11 @@ async function inscritsTab(box, jp) {
     </div></details>
     ${parts.length ? IMPORT : ''}`;
 
+  // Recharge la liste en gardant la recherche en cours
+  const refresh = async () => {
+    const q = box.querySelector('#jq').value; await inscritsTab(box, jp);
+    const field = box.querySelector('#jq'); field.value = q; field.dispatchEvent(new Event('input'));
+  };
   // Changer un inscrit de créneau : une fenêtre montre les places, rien ne s'enregistre avant la confirmation
   const askMove = (p) => {
     const live = p.status !== 'annule';
@@ -230,8 +235,7 @@ async function inscritsTab(box, jp) {
         const lost = notify && !r.told?.sent;
         shut();
         toast(`${p.first_name} ${p.last_name} : ${to ? slotName(to) : 'sans créneau'}${r.group_no ? `, groupe ${r.group_no}` : ''}${notify ? (lost ? '. Changement fait, mais l\'e-mail n\'est pas parti' : ', e-mail envoyé') : ''}`, lost ? 'error' : undefined);
-        const q = box.querySelector('#jq').value; await inscritsTab(box, jp);
-        const field = box.querySelector('#jq'); field.value = q; field.dispatchEvent(new Event('input'));
+        await refresh();
       } catch (e) { shut(); toast(e.message, 'error'); }
     };
     const show = () => {
@@ -262,11 +266,17 @@ async function inscritsTab(box, jp) {
       <td><strong>${esc(p.last_name)}</strong> ${esc(p.first_name)}<div class="small muted">${esc(p.email || '')}</div></td>
       <td>${slots.some((x) => x.id === p.slot_id) ? slotName(slots.find((x) => x.id === p.slot_id)) : '<span class="faint">Sans créneau</span>'}
         <div style="margin-top:6px"><button class="small" style="white-space:nowrap" data-pmove>${p.slot_id ? 'Changer de créneau' : 'Choisir un créneau'}</button></div><div class="small faint">${esc(/^https?:/.test(p.slot_label || '') ? '' : p.slot_label || '')}</div></td>
-      <td class="num">${p.group_no ? `<strong>${p.group_no}</strong>` : '<span class="faint">à former</span>'}</td>
+      <td class="num">${p.group_no ? `<strong>${p.group_no}</strong>${p.status !== 'annule' && p.slot_id ? '<div style="margin-top:6px"><button class="small" style="white-space:nowrap" data-pgroup>Changer de groupe</button></div>' : ''}` : '<span class="faint">à former</span>'}</td>
       <td><span class="code">${esc(p.code)}</span></td>
       <td><select data-pstatus aria-label="Statut"><option value="inscrit" ${p.status === 'inscrit' ? 'selected' : ''}>Inscrit</option><option value="annule" ${p.status === 'annule' ? 'selected' : ''}>Annulé</option></select></td>
       <td><button class="small" data-copy>Copier le lien</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Aucun inscrit.</td></tr>';
     box.querySelectorAll('[data-pmove]').forEach((b) => b.addEventListener('click', () => askMove(parts.find((x) => String(x.id) === b.closest('tr').dataset.id))));
+    box.querySelectorAll('[data-pgroup]').forEach((b) => b.addEventListener('click', async () => {
+      const p = parts.find((x) => String(x.id) === b.closest('tr').dataset.id);
+      b.disabled = true;
+      try { (await import('./changer-groupe-jp.js')).askGroup(jp, p, { visible, mailReady: V.mail_ready, done: refresh }); } catch (e) { toast(e.message, 'error'); }
+      b.disabled = false;
+    }));
     box.querySelectorAll('[data-pstatus]').forEach((s) => s.addEventListener('change', async () => { await api(`/participants/${s.closest('tr').dataset.id}`, { method: 'PATCH', body: { status: s.value } }); toast('Statut modifié'); }));
     box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => { const p = parts.find((x) => String(x.id) === b.closest('tr').dataset.id); await navigator.clipboard?.writeText(link(p.code)); toast('Lien copié'); }));
   };
