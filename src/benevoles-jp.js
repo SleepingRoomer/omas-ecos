@@ -4,29 +4,13 @@
 // sur un poste par créneau. Le placement est gardé sur la ligne du bénévole : assign = { <id du créneau>: <id du poste> }.
 import { layout, sendMails } from './mail.js';
 import { loadPlace } from './voeux-jp.js';
+import { loadWhatsapp, saveWhatsapp } from './whatsapp-jp.js';
 import { cleanPosts, tidySlots } from '../public/js/jp-shared.js';
 
 const half = (t) => (String(t || '') < '12:00' ? 'matin' : 'après-midi');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
 const MISSING = 'La table des bénévoles n\'existe pas encore : il faut coller la migration 0017 dans la console D1 (voir État du système).';
-
-// Lien d'invitation du groupe WhatsApp des bénévoles : dans settings, donc sans migration. Il ne sort que dans l'e-mail
-// des bénévoles placés, jamais dans le formulaire public ni dans la confirmation d'inscription.
-export const whatsappKey = (id) => `jp_benevoles_whatsapp:${Number(id)}`;
-async function loadWhatsapp(db, id) {
-  const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(whatsappKey(id)).first();
-  return r?.value || '';
-}
-// Rend le lien propre, '' si le champ est vide, null si ce n'est pas une invitation de groupe WhatsApp
-export function cleanWhatsapp(v) {
-  const t = String(v || '').trim();
-  if (!t) return '';
-  try {
-    const u = new URL(/^https?:\/\//i.test(t) ? t : `https://${t}`);
-    return u.hostname === 'chat.whatsapp.com' && /^\/(invite\/)?[\w-]{10,60}\/?$/.test(u.pathname) ? `https://chat.whatsapp.com${u.pathname}` : null;
-  } catch { return null; }
-}
 
 // L'e-mail d'un bénévole placé : ses postes, les horaires, le lieu et le groupe WhatsApp (s'ils sont remplis)
 export function posteMail(jp, place, p, mine, whatsapp = '') {
@@ -104,16 +88,13 @@ export function registerJpBenevoles(app, h) {
     if (!jp) throw httpError(404, 'Journée introuvable');
     const rows = await all(db, 'SELECT * FROM jp_benevoles WHERE jp_id = ? ORDER BY last_name, first_name', jp.id).catch(() => null);
     if (rows === null || !('benevole_posts' in jp)) return c.json({ rows: [], posts: [], open: false, missing_migration: true });
-    return c.json({ rows: rows.map(row), posts: cleanPosts(parse(jp.benevole_posts, [])), open: !!jp.benevoles_open, whatsapp: await loadWhatsapp(db, jp.id) });
+    return c.json({ rows: rows.map(row), posts: cleanPosts(parse(jp.benevole_posts, [])), open: !!jp.benevoles_open, whatsapp: await loadWhatsapp(db, 'benevoles', jp.id) });
   });
 
   app.put('/jp/:id/benevoles/whatsapp', need('admin'), async (c) => {
     const db = c.env.DB;
     const { jp } = await context(db, c.req.param('id'));
-    const url = cleanWhatsapp((await c.req.json()).url);
-    if (url === null) throw httpError(400, 'Ce n\'est pas un lien de groupe WhatsApp : il doit commencer par https://chat.whatsapp.com/');
-    if (url) await run(db, 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', whatsappKey(jp.id), url);
-    else await run(db, 'DELETE FROM settings WHERE key = ?', whatsappKey(jp.id));
+    const url = await saveWhatsapp(db, 'benevoles', jp.id, (await c.req.json()).url, httpError);
     return c.json({ ok: true, url });
   });
 
@@ -161,7 +142,7 @@ export function registerJpBenevoles(app, h) {
     const db = c.env.DB;
     const { jp, slots, posts } = await context(db, c.req.param('id'));
     const people = (await all(db, 'SELECT * FROM jp_benevoles WHERE jp_id = ?', jp.id)).map(row);
-    const [place, whatsapp] = await Promise.all([loadPlace(db, jp.id), loadWhatsapp(db, jp.id)]);
+    const [place, whatsapp] = await Promise.all([loadPlace(db, jp.id), loadWhatsapp(db, 'benevoles', jp.id)]);
     const msgs = [];
     for (const p of people) {
       const mine = slots.map((s) => ({ s, post: posts.find((x) => x.id === p.assign[s.id]) })).filter((x) => x.post);

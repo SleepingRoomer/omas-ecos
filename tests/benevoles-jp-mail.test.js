@@ -1,7 +1,8 @@
 // E-mail d'un bénévole de journée procédure : poste, horaire et lieu
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { posteMail, cleanWhatsapp } from '../src/benevoles-jp.js';
+import { posteMail } from '../src/benevoles-jp.js';
+import { cleanWhatsapp } from '../src/whatsapp-jp.js';
 
 const jp = { id: 1, name: 'Journées procédure' };
 const p = { first_name: 'Test', last_name: 'Fictif', email: 'test@exemple.org' };

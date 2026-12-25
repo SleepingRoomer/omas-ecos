@@ -3,6 +3,8 @@
 // sur un atelier par créneau (onglet Intervenants). L'affectation est gardée dans jp_slots.animators :
 // { <code de l'atelier>: "Prénom Nom, Prénom Nom", _ids: { <code>: [ids des intervenants] } }, lu par atelierTeam (jp-shared.js).
 import { layout, sendMails } from './mail.js';
+import { loadPlace } from './voeux-jp.js';
+import { loadWhatsapp, saveWhatsapp } from './whatsapp-jp.js';
 import { atelierNeed, atelierTeam, tidySlots } from '../public/js/jp-shared.js';
 
 // 5e et 6e années d'internat : docteur junior (DJ1, DJ2). « Autre » est précisé à la main dans le formulaire.
@@ -10,6 +12,18 @@ export const INTERVENANT_STATUS = ['1re année d\'internat', '2e année d\'inter
 const half = (t) => (String(t || '') < '12:00' ? 'matin' : 'après-midi');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const longDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Paris' });
+
+// L'e-mail d'un intervenant placé : ses ateliers, les horaires, le lieu et le groupe WhatsApp (s'ils sont remplis).
+// Le groupe existait avant l'envoi du lien par e-mail : beaucoup y sont déjà, d'où la phrase qui les rassure.
+export function atelierMail(jp, place, p, mine, whatsapp = '') {
+  return { kind: 'intervenant_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
+    subject: `Ton atelier aux ${jp.name}`,
+    html: layout({ title: `Bonjour ${p.first_name}`, intro: `Merci de venir aux <b>${esc(jp.name)}</b>. Voici où tu interviens :`,
+      rows: [...mine.map(({ s, a }) => [`${longDay(s.day)}, ${s.half}`, `${esc(a?.emoji || '')} ${esc(a?.title || 'Atelier')}<br><span style="font-weight:normal;font-size:13px">début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
+        ...(place ? [['Lieu', esc(place)]] : [])],
+      button: whatsapp ? { url: whatsapp, label: 'Rejoindre le groupe WhatsApp' } : null,
+      after: `${whatsapp ? 'Déjà dans le groupe WhatsApp ? Tu n\'as rien à faire.<br><br>' : ''}Arrive un quart d'heure avant le début : on te remet la fiche de l'atelier et le matériel sur place.` }) };
+}
 
 export function registerIntervenants(app, h) {
   const { need, httpError, all, one, run, parse } = h;
@@ -80,7 +94,12 @@ export function registerIntervenants(app, h) {
   app.get('/jp/:id/intervenants', need('admin'), async (c) => {
     const rows = await all(c.env.DB, 'SELECT * FROM jp_intervenants WHERE jp_id = ? ORDER BY last_name, first_name', c.req.param('id')).catch(() => null);
     if (rows === null) return c.json({ rows: [], missing_migration: true });
-    return c.json({ rows: rows.map((r) => ({ ...r, slots: parse(r.slots, []), ateliers: parse(r.ateliers, []) })) });
+    return c.json({ rows: rows.map((r) => ({ ...r, slots: parse(r.slots, []), ateliers: parse(r.ateliers, []) })), whatsapp: await loadWhatsapp(c.env.DB, 'intervenants', c.req.param('id')) });
+  });
+
+  app.put('/jp/:id/intervenants/whatsapp', need('admin'), async (c) => {
+    const { jp } = await context(c.env.DB, c.req.param('id'));
+    return c.json({ ok: true, url: await saveWhatsapp(c.env.DB, 'intervenants', jp.id, (await c.req.json()).url, httpError) });
   });
 
   app.delete('/intervenants/:id', need('admin'), async (c) => {
@@ -102,15 +121,12 @@ export function registerIntervenants(app, h) {
     const db = c.env.DB;
     const { jp, slots, ateliers } = await context(db, c.req.param('id'));
     const people = await all(db, 'SELECT * FROM jp_intervenants WHERE jp_id = ?', jp.id);
+    const [place, whatsapp] = await Promise.all([loadPlace(db, jp.id), loadWhatsapp(db, 'intervenants', jp.id)]);
     const msgs = [];
     for (const p of people) {
       const mine = slots.flatMap((s) => Object.keys(s.animators?._ids || {}).filter((code) => atelierTeam(s.animators, code).ids.includes(p.id)).map((code) => ({ s, a: ateliers.find((x) => x.code === code) })));
       if (!mine.length) continue;
-      msgs.push({ kind: 'intervenant_planning', ref: `jp${jp.id}`, to: p.email, name: `${p.first_name} ${p.last_name}`,
-        subject: `Ton atelier aux ${jp.name}`,
-        html: layout({ title: `Bonjour ${p.first_name}`, intro: `Merci de venir aux <b>${esc(jp.name)}</b>. Voici où tu interviens :`,
-          rows: mine.map(({ s, a }) => [`${longDay(s.day)}, ${s.half}`, `${esc(a?.emoji || '')} ${esc(a?.title || 'Atelier')}<br><span style="font-weight:normal;font-size:13px">début à ${esc(s.start_time.replace(':', ' h '))}</span>`]),
-          after: 'Arrive un quart d\'heure avant le début : on te remet la fiche de l\'atelier et le matériel sur place.' }) });
+      msgs.push(atelierMail(jp, place, p, mine, whatsapp));
     }
     if (!msgs.length) throw httpError(400, 'Personne n\'est encore placé sur un atelier.');
     const r = await sendMails(c.env, db, msgs);

@@ -72,6 +72,7 @@ export async function intervenantsTab(box, jp) {
   const [R, slotsRaw, ats] = await Promise.all([api(`/jp/${jp.id}/intervenants`), api(`/jp/${jp.id}/slots`), api(`/jp/${jp.id}/ateliers`)]);
   if (R.missing_migration) { box.innerHTML = '<p class="alert warn">La table des intervenants n\'existe pas encore : il faut appliquer la migration 0015 dans la console D1 (voir État du système).</p>'; return; }
   const people = R.rows;
+  let whatsapp = R.whatsapp || ''; let waDraft = whatsapp;
   const ateliers = ats.filter((a) => a.active);
   const slots = slotsRaw.map((s) => ({ ...s, half: String(s.start_time) < '12:00' ? 'matin' : 'après-midi', animators: (() => { try { return typeof s.animators === 'string' ? JSON.parse(s.animators || '{}') : (s.animators || {}); } catch { return {}; } })() }));
   const link = `${location.origin}/#/intervenant/${jp.id}`;
@@ -159,8 +160,11 @@ export async function intervenantsTab(box, jp) {
           <td><select data-need="${a.id}" style="width:auto" aria-label="Nombre d'intervenants, ${esc(t)}">${counts(atelierNeed(a))}</select></td>
           <td><div style="display:grid;gap:6px">${rows.map((x) => `<div>${x}</div>`).join('')}</div></td></tr>`; }).join('')}
       </tbody></table></div>
+      <form class="panel" id="iv-wa" style="margin-top:14px"><label for="iv-wa-url" style="margin-top:0">Groupe WhatsApp des intervenants <span class="hint">(facultatif)</span></label>
+        <div class="row"><input id="iv-wa-url" value="${esc(waDraft)}" maxlength="200" inputmode="url" autocomplete="off" placeholder="https://chat.whatsapp.com/…" style="flex:1 1 240px"><button class="small primary">Enregistrer le lien</button></div>
+        <p class="small muted" style="margin:6px 0 0">Dans WhatsApp : infos du groupe, puis « Inviter via un lien ». Les intervenants placés le reçoivent dans leur e-mail, qui précise que ceux déjà dans le groupe n'ont rien à faire. Vide le champ pour le retirer.</p></form>
       <div class="row" style="margin-top:12px"><button class="small" id="iv-notify">Prévenir les intervenants placés</button>
-        <span class="small muted">Un e-mail à chacun : son ou ses ateliers, le jour et l'heure.</span></div>`
+        <span class="small muted">Un e-mail à chacun : son ou ses ateliers, le jour, l'heure, le lieu${whatsapp ? ' et le lien du groupe WhatsApp' : ''}.</span></div>`
       : '<p class="alert info">Ajoute d\'abord les jours (Réglages) et les ateliers pour placer les intervenants.</p>'}
 
       <h2>Inscrits</h2>
@@ -190,8 +194,19 @@ export async function intervenantsTab(box, jp) {
     box.querySelector('#iv-auto')?.addEventListener('click', () => { auto(open); draw(); toast('Ateliers complétés. Vérifie, puis enregistre.'); });
     box.querySelector('#iv-clear')?.addEventListener('click', () => { plan[open] = {}; draw(); });
     box.querySelector('#iv-save')?.addEventListener('click', async () => { try { await save(open); toast('Créneau enregistré'); draw(); } catch (err) { toast(err.message, 'error'); } });
+    box.querySelector('#iv-wa-url')?.addEventListener('input', (e) => { waDraft = e.target.value; });
+    box.querySelector('#iv-wa')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api(`/jp/${jp.id}/intervenants/whatsapp`, { method: 'PUT', body: { url: waDraft } });
+        whatsapp = r.url; waDraft = r.url; toast(whatsapp ? 'Lien WhatsApp enregistré' : 'Lien WhatsApp retiré'); draw();
+      } catch (err) { toast(err.message, 'error'); }
+    });
     box.querySelector('#iv-notify')?.addEventListener('click', async () => {
-      if (!confirmBox('Envoyer à chaque intervenant placé un e-mail avec son atelier, le jour et l\'heure ? Pense à enregistrer chaque créneau avant.')) return;
+      if (waDraft.trim() !== whatsapp) { toast('Enregistre d\'abord le lien WhatsApp.', 'error'); return; }
+      const wa = `Groupe WhatsApp : ${whatsapp || 'pas de lien'}`;
+      if (!confirmBox(jp.place ? `Envoyer à chaque intervenant placé un e-mail avec son atelier, le jour, l'heure et le lieu ? Pense à enregistrer chaque créneau avant.\n\nLieu : ${jp.place}\n${wa}`
+        : `Attention : le lieu n'est pas rempli, il manquera dans l'e-mail. Tu peux l'ajouter dans l'onglet Réglages.\n${wa}\n\nEnvoyer quand même à chaque intervenant placé son atelier, le jour et l'heure ? Pense à enregistrer chaque créneau avant.`)) return;
       try { const r = await api(`/jp/${jp.id}/intervenants/notify`, { method: 'POST' }); toast(r.ready ? `${r.sent} e-mail(s) envoyé(s) sur ${r.total}` : `E-mails non configurés : rien n'est parti (${r.total} prévu(s))`, r.ready && r.sent === r.total ? 'ok' : 'error'); } catch (err) { toast(err.message, 'error'); }
     });
     box.querySelector('#iv-csv')?.addEventListener('click', () => downloadCsv(`intervenants-${jp.id}.csv`, [['Nom', 'Prénom', 'E-mail', 'Téléphone', 'Statut', 'Spécialité', 'Demi-journées', 'Gestes souhaités', 'Remarque'],
