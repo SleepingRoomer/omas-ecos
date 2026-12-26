@@ -43,8 +43,8 @@ export async function jpEmargementTab(box, jpId) {
         <input id="em-q" placeholder="Nom ou prénom" value="${esc(view.q)}" style="max-width:240px" aria-label="Chercher">
         <span class="spacer"></span><button class="small" id="em-reload">Actualiser</button></div>
       <p class="alert info small">Le plus rapide : sur un téléphone connecté à l'accueil, scanne le QR code de la convocation avec l'appareil photo. La présence s'enregistre toute seule. Cette liste sert pour ceux qui n'ont pas leur QR code.</p>
-      ${isDesk() ? '' : `<div class="panel row between" style="margin:10px 0"><div><strong>Code d'accueil</strong>
-        <div class="small muted">À donner au bénévole qui tient l'accueil : avec l'onglet « Accueil » de la page de connexion, il émarge, sans accès au reste. Valable la veille et pendant les jours de la journée.</div></div>
+      ${isDesk() ? '' : `<div class="panel row between" style="margin:10px 0"><div><strong>Code des bénévoles (accueil et rotation)</strong>
+        <div class="small muted">À donner aux bénévoles de l'accueil et de la rotation : avec l'onglet « Accueil » de la page de connexion, ils émargent et voient la rotation et la liste de chaque groupe, sans accès au reste. Valable la veille et pendant les jours de la journée.</div></div>
         <div class="row">${D.code ? `<span class="code big-code">${esc(D.code)}</span><button class="small quiet" id="em-copy">Copier le lien</button>` : ''}<button class="small" id="em-gen">${D.code ? 'Nouveau code' : 'Créer le code'}</button></div></div>`}
       <div class="facts"><div><div class="v">${all.filter((p) => p.checked_in_at).length}<span class="faint"> / ${all.length}</span></div><div class="l">présents</div></div></div>
       ${slots.map((s) => {
@@ -59,8 +59,8 @@ export async function jpEmargementTab(box, jpId) {
     $('#em-q').addEventListener('input', (e) => { view.q = e.target.value; const at = e.target.selectionStart; draw(); const i = $('#em-q'); i.focus(); i.setSelectionRange(at, at); });
     $('#em-reload').addEventListener('click', () => jpEmargementTab(box, jpId));
     $('#em-gen')?.addEventListener('click', async () => {
-      if (D.code && !confirmBox('Créer un nouveau code ? L\'ancien ne marchera plus et l\'accueil devra se reconnecter.')) return;
-      try { D.code = (await api(`/jp/${jpId}/accueil-code`, { method: 'POST' })).code; draw(); toast('Code d\'accueil prêt'); } catch (e) { toast(e.message, 'error'); }
+      if (D.code && !confirmBox('Créer un nouveau code ? L\'ancien ne marchera plus et les bénévoles devront se reconnecter.')) return;
+      try { D.code = (await api(`/jp/${jpId}/accueil-code`, { method: 'POST' })).code; draw(); toast('Code des bénévoles prêt'); } catch (e) { toast(e.message, 'error'); }
     });
     $('#em-copy')?.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(`${location.origin}/#/?role=accueil&code=${D.code}`); toast('Lien copié'); } catch { toast('Copie impossible : note le code affiché.', 'error'); }

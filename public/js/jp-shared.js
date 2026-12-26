@@ -118,6 +118,17 @@ export function rotation(nAteliers, startTime, minutes, transition, breaks = [])
   return { turns, pauses, atelierOf, end: fmtT(end), convocation: fmtT(Math.max(0, t0 - CONVOCATION_MIN)) };
 }
 
+// Où en est un créneau à une heure donnée ('HH:MM') : { phase: 'avant' | 'tour' | 'pause' | 'change' | 'fini', turn, pause }.
+// Hors d'un tour, « turn » est le prochain.
+export function rotationNow({ turns, pauses = [] }, time) {
+  const turn = turns.find((t) => time < t.end);
+  if (!turn) return { phase: 'fini' };
+  if (time >= turn.start) return { phase: 'tour', turn };
+  const pause = pauses.find((b) => time >= b.start && time < b.end);
+  if (pause) return { phase: 'pause', turn, pause };
+  return { phase: turn === turns[0] ? 'avant' : 'change', turn };
+}
+
 // Brouillons des ateliers de la JP1 : à relire et valider par les animateurs
 export const JP1_DRAFTS = [
   {
@@ -451,4 +462,5 @@ export function whenLabel(days, today) {
   const d = Math.round((Date.parse(`${ds[0]}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5);
   return { key: 'soon', label: d === 1 ? 'Demain' : `Dans ${d} jours` };
 }
+export const parisTime = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
 export const parisToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());

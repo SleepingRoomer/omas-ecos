@@ -667,6 +667,11 @@ body.kiosk .container { max-width: none; padding: 28px 40px; }
 .acc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
 .acc { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left; font-weight: 500; justify-content: stretch; }
 .acc.here { background: var(--ok-soft); border-color: #b9dcc7; }
+.rot-now { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 18px; }
+.rot-now .row { flex-wrap: nowrap; gap: 10px; }
+.rot-now .row > strong { white-space: nowrap; }
+.rot-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.rot-list { margin: 6px 0 0; padding-left: 18px; }
 .acc-st { font-size: .8rem; color: var(--ok); font-weight: 700; }
 .mat-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0 14px; }
 .mat-room { margin: 8px 0; }
