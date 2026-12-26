@@ -132,9 +132,10 @@ async function ateliersTab(box, jp) {
         <td style="min-width:140px"><select data-f="status" aria-label="Étape">${Object.entries(JP_STATUSES).map(([k, l]) => `<option value="${k}" ${k === a.status ? 'selected' : ''}>${l}</option>`).join('')}</select>${jpRail(a.status)}</td>
         <td><div class="row" style="flex-wrap:nowrap;gap:6px"><a class="btn small" href="#/atelier/${a.id}">Ouvrir</a><button class="small quiet" data-delat aria-label="Supprimer l'atelier ${esc(a.title || 'sans titre')}">Supprimer</button></div></td></tr>`).join('')}</tbody></table></div>
     <datalist id="etages">${ETAGES.map((e) => `<option value="${e}">`).join('')}</datalist>
-    <div class="row" style="margin-top:12px"><a class="btn" href="#/admin/jp/${jp.id}/affiches" target="_blank">Imprimer les affiches des ateliers</a></div>
+    <div class="row" style="margin-top:12px"><button data-posters>Enregistrer les affiches (PDF)</button><a class="btn" href="#/admin/jp/${jp.id}/affiches" target="_blank">Imprimer les affiches des ateliers</a></div>
     <p class="small muted">Change le numéro d'un atelier pour le déplacer : les autres se décalent et les intervenants placés le suivent. Les groupes restent les mêmes, mais leur ordre de passage change : préviens les inscrits s'ils ont déjà vu leur parcours, et réimprime plannings et affiches. L'étage s'affiche dans le parcours des inscrits et dans les e-mails des bénévoles et des intervenants.</p>
     <p class="small muted">Le pictogramme s'affiche partout à la place du code, avec le numéro de l'atelier. Le référent est l'un des animateurs de l'atelier : il prépare la fiche avec les autres, puis l'envoie en relecture. Un atelier inactif sort de la rotation mais garde sa fiche ; un atelier supprimé est perdu. Dans les deux cas, les numéros se remettent à la suite (réimprime les affiches si besoin) et les groupes déjà formés sont à refaire.</p>`;
+  postersButton(box, jp);
   box.querySelector('#renum')?.addEventListener('click', async () => {
     try { await api(`/jp/${jp.id}/ateliers/renumber`, { method: 'POST' }); toast('Ateliers renumérotés'); ateliersTab(box, jp); } catch (err) { toast(err.message, 'error'); }
   });
@@ -410,10 +411,25 @@ async function printPlanning(app, jp) {
     </div>`).join('')}`;
 }
 
+// Bouton « Enregistrer les affiches » : les ateliers actifs sont relus au clic, pour ne pas enregistrer un ancien ordre
+function postersButton(root, jp) {
+  root.querySelector('[data-posters]').addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const [ats, { savePosters }] = await Promise.all([api(`/jp/${jp.id}/ateliers`), import('./affiches-pdf.js')]);
+      const on = ats.filter((a) => a.active);
+      if (!on.length) throw new Error('Aucun atelier actif : rien à enregistrer.');
+      await savePosters(on, jp.name);
+      toast(`${on.length} affiche${on.length > 1 ? 's' : ''} enregistrée${on.length > 1 ? 's' : ''} en PDF`);
+    } catch (err) { toast(err.message, 'error'); }
+    b.disabled = false;
+  });
+}
+
 async function printPosters(app, jp) {
   const ats = (await api(`/jp/${jp.id}/ateliers`)).filter((a) => a.active);
   setTitle(`Affiches, ${jp.name}`);
-  app.innerHTML = `<div class="row no-print" style="margin-bottom:10px"><button class="primary" data-print>Imprimer les ${ats.length} affiches</button>
+  app.innerHTML = `<div class="row no-print" style="margin-bottom:10px"><button class="primary" data-print>Imprimer les ${ats.length} affiches</button><button data-posters>Enregistrer en PDF</button>
     <span class="small muted">Une affiche A4 paysage par atelier, à coller sur la porte ou sur la table.</span></div>
     ${ats.map((a) => `<div class="sheet landscape poster">
       ${a.emoji ? `<div class="big-emo">${esc(a.emoji)}</div>` : ''}
@@ -421,6 +437,7 @@ async function printPosters(app, jp) {
       <div class="big-title">${esc(a.title || '')}</div>
       ${a.etage ? `<div class="big-sub">${esc(a.etage)}</div>` : ''}
       <div class="big-sub">${esc(jp.name)}</div></div>`).join('')}`;
+  postersButton(app, jp);
 }
 
 async function materielTab(box, jp) {
