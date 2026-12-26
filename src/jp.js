@@ -1,5 +1,5 @@
 // Journées procédure : routes de l'API
-import { cleanEtage, normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators, formGroups } from '../public/js/jp-shared.js';
+import { cleanEtage, normalizeAtelier, atelierNeed, atelierChecks, rotation, parseTime, tidySlots, cleanBreaks, JP1_DRAFTS, JP_STATUSES, jpSlotVisible, renumberAteliers, renameAnimators, formGroups, atelierTeam } from '../public/js/jp-shared.js';
 import { syncDuos } from './binomes-jp.js';
 import { accueilKey } from './emargement-jp.js';
 import { whatsappKey } from './whatsapp-jp.js';
@@ -423,6 +423,17 @@ export function registerJp(app, h) {
   }
 
   app.get('/jp/:id/plan', need('admin'), async (c) => c.json(await plan(c.env.DB, c.req.param('id'))));
+
+  // Rotation pour les bénévoles (code d'accueil) : leur journée seulement, sans matériel, réglages ni identifiants.
+  // Les noms et les présences viennent de /jp/:id/emargement.
+  app.get('/jp/:id/rotation', need('admin', 'accueil_jp'), async (c) => {
+    const s = c.get('session'); const id = c.req.param('id');
+    if (s.kind === 'accueil_jp' && Number(s.subject_id) !== Number(id)) throw httpError(403, 'Ce code ouvre une autre journée.');
+    const P = await plan(c.env.DB, id);
+    return c.json({ jp: { id: P.jp.id, name: P.jp.name }, ateliers: P.ateliers.map((a) => ({ code: a.code, emoji: a.emoji, title: a.title, etage: a.etage })),
+      slots: P.slots.map((x) => ({ id: x.id, day: x.day, start_time: x.start_time, end: x.end, convocation: x.convocation, turns: x.turns, pauses: x.pauses,
+        groups: x.groups.map((g) => g.group), team: P.ateliers.map((a) => atelierTeam(x.animators, a.code).names) })) });
+  });
 
   app.put('/jp/:id/breaks', need('admin'), async (c) => {
     const jp = await jpOr404(c.env.DB, c.req.param('id'));

@@ -20,7 +20,7 @@ function renderNav() {
     etudiant: [['#/resultats', 'Mon espace'], ['#/fiches', 'Fiches procédures', 'Fiches']],
     participant: [['#/journee', 'Ma journée'], ...(state.me?.fiches ? [['#/fiches', 'Fiches procédures', 'Fiches']] : [])],
     benevole: [['#/benevole', 'Mon espace']],
-    accueil_jp: [['#/emargement', 'Émargement']],
+    accueil_jp: [['#/emargement', 'Émargement'], ['#/rotation', 'Rotation']],
     accueil: [['#/accueil', 'Émargement'], ['#/brief', 'Brief'], ['#/conduite', 'Chrono'], ['#/etiquettes', 'Étiquettes']],
   }[k] || [];
   // organisateurs : les pages qu'on ouvre rarement sont rangées dans un menu « Plus » (à plat sur téléphone, où la barre défile)
@@ -54,7 +54,7 @@ function loginView() {
     etudiant: 'Entre le code reçu avec ta convocation, pour les ECOS blancs comme pour une journée procédure.',
     evaluateur: 'Entre le code affiché sur la porte de ta salle, puis ton nom. Inscrit comme bénévole ? Ton code personnel suffit.',
     redaction: 'Entre ton code de rédacteur ou de relecteur pour retrouver tes stations.',
-    accueil: 'Tu tiens l\'accueil ? Entre le code d\'accueil donné par les organisateurs : émargement, étiquettes et brief des circuits.',
+    accueil: 'Bénévole à l\'accueil ou à la rotation ? Entre le code donné par les organisateurs : émargement, listes et circuits.',
     admin: 'Réservé aux organisateurs : ton code personnel, ou le mot de passe commun.',
   };
   const params = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -121,6 +121,7 @@ const routes = [
   [/^#\/accueil\/([A-Z0-9]+)$/, ['admin', 'accueil'], async (m) => (await import('./accueil.js')).scanView(app, m[1])],
   [/^#\/emargement\/([A-Z0-9]+)$/, ['admin', 'accueil_jp'], async (m) => (await import('./emargement-jp.js')).jpScanView(app, m[1])],
   [/^#\/emargement$/, 'accueil_jp', async () => (await import('./emargement-jp.js')).jpAccueilSpace(app)],
+  [/^#\/rotation$/, 'accueil_jp', async () => (await import('./rotation-jp.js')).jpRotationSpace(app)],
   [/^#\/accueil$/, 'accueil', async () => (await import('./accueil.js')).accueilSpace(app, 'liste')],
   [/^#\/brief$/, 'accueil', async () => (await import('./accueil.js')).accueilSpace(app, 'brief')],
   [/^#\/conduite$/, 'accueil', async () => (await import('./conduite.js')).conduiteView(app, { id: state.me.subject_id, back: '#/accueil' })],
