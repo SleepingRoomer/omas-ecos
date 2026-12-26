@@ -143,6 +143,9 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - Onglet « Échanges et binômes » d'une journée procédure : `src/demandes-jp.js`, `public/js/demandes-jp.js`, calculs dans jp-shared.js (`requestCounts`, `swapDemand`, `swapMatches`, testés). Lit `jp_swaps` et `jp_duos` ; la fin d'une demande et sa raison sont dans `jp_request_log` (migration 0022).
 - Toute action qui ferme une demande relève les demandes ouvertes avant (`openRequests`) puis note la raison après (`logClosed`), sans jamais bloquer l'action. Les codes n'apparaissent pas dans le suivi. Supprimer un inscrit efface aussi ses demandes.
 
+## Affiches des ateliers
+- Imprimées (`printPosters` dans `jp.js`, `.poster` dans `style.css`) ou enregistrées en PDF (`public/js/affiches-pdf.js`, une image par page dessinée dans le navigateur, à cause des emojis). Les deux mises en page doivent rester identiques.
+
 ## Supprimer un atelier
 - Onglet Ateliers d'une journée procédure (`DELETE /ateliers/:id`, organisateurs) : retire aussi le code de l'atelier de `jp_slots.animators` et des souhaits des intervenants. Supprimer un atelier actif, ou changer « actif », remet les groupes à former (`group_no` à NULL). Les ateliers sont alors renumérotés de P1 à Pn, actifs d'abord (`renumberAteliers`, testé), et les placements et souhaits des intervenants suivent, car le code leur sert de clé.
 
