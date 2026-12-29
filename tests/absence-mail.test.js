@@ -15,5 +15,5 @@ test('message : lien personnel, jour, prénom échappé, ton bienveillant', () =
   assert.ok(m.html.includes('&lt;b&gt;Léa') && !m.html.includes('<b>Léa'));
   assert.match(m.html, /dimanche 27 décembre/);
   assert.match(m.html, /Expliquer mon absence/);
-  assert.doesNotMatch(m.html + m.subject, /\u2014|<img|undefined|inacceptable/);
+  assert.doesNotMatch(m.html + m.subject, /\u2014|<img|undefined|inacceptable|en pause|quelques mots|Tu étais là/);
 });
