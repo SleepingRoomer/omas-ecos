@@ -36,7 +36,8 @@ export const DOCUMENTS = [
 // Pages des fabricants : de simples liens, rien n'est copié chez nous
 const LT = 'https://limbsandthings.com/global/products/';
 export const MANNEQUINS = [
-  { fiche: 'otoscopie', title: 'Otoscopie', sub: 'Medprint, TYMPANO : les 8 tympans du coffret ECOS, PDF', url: 'https://www.m3d-print.com/wp-content/uploads/2024/02/tympano-coffret-ecos-medprint_FR_2024_BD.pdf' },
+  { fiche: 'otoscopie', title: 'Otoscopie, mannequin officiel', sub: 'Adam,Rouilly, AR402 : les 48 aspects possibles, PDF en anglais', url: 'https://www.adam-rouilly.co.uk/wp-content/uploads/adamrouilly/documents/adam-rouilly-instruction-manuals/AR402.pdf' },
+  { fiche: 'otoscopie', title: 'Otoscopie, autre mannequin', sub: 'Medprint, TYMPANO : les 8 tympans du coffret ECOS, PDF', url: 'https://www.m3d-print.com/wp-content/uploads/2024/02/tympano-coffret-ecos-medprint_FR_2024_BD.pdf' },
   { fiche: 'toucher-rectal', title: 'Toucher rectal', sub: 'Limbs & Things, page en anglais', url: `${LT}60171-male-rectal-examination-trainer-advanced-light-skin-tone` },
   { fiche: 'palpation-mammaire', title: 'Palpation mammaire', sub: 'Limbs & Things, page en anglais', url: `${LT}40201-advanced-breast-examination-trainer-light-skin-tone` },
   { fiche: 'palpation-testiculaire', title: 'Palpation testiculaire', sub: 'Limbs & Things, page en anglais', url: `${LT}60951-clinical-male-pelvic-trainer-cmpt-mk-2-advanced-light-skin-tone` },
