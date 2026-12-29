@@ -20,6 +20,8 @@ export async function privacyView(app) {
         <td>Construire le planning des salles, te rappeler ta venue, te recontacter pour les sessions suivantes</td></tr>
       <tr><td><strong>Intervenants des journées procédure</strong></td><td>Nom, prénom, e-mail, téléphone, spécialité, année d'internat, demi-journées, gestes souhaités, remarque, atelier confié</td>
         <td>Construire le planning des ateliers et te dire où tu interviens</td></tr>
+      <tr><td><strong>Inscrits des journées procédure</strong></td><td>Présence, justification en cas d'absence, envoi du retour (oui ou non). Les réponses au retour sont enregistrées sans ton nom</td>
+        <td>Gérer les absences, ouvrir les fiches procédures et améliorer les prochaines journées</td></tr>
       <tr><td><strong>Rédacteurs et relecteurs</strong></td><td>Nom, e-mail, spécialité, stations suivies</td><td>Le circuit de rédaction et ses relances</td></tr>
     </tbody></table></div>
     <p class="small muted">La base légale est l'exécution de ton inscription (contrat) et, pour les recontacts et les statistiques, l'intérêt légitime de l'association. Aucune donnée n'est vendue ni utilisée pour de la publicité. Aucune donnée de santé n'est demandée, en dehors d'un éventuel besoin d'accès aux salles que tu choisis de signaler.</p>

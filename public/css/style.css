@@ -1148,3 +1148,27 @@ dialog.move h2 { margin-top: 0; }
 .move-opt { padding: 10px 12px; margin: 6px 0; border: 1px solid var(--line); border-radius: var(--r-md); }
 .move-opt:has(:checked) { border-color: var(--a); background: var(--a-soft); }
 .move-full { color: #8a5a00; }
+
+/* Après une journée procédure : justification, retour, synthèse */
+.ap-choice { border: 0; padding: 0; margin: 14px 0; min-width: 0; }
+.ap-choice legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.ap-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-opts label { position: relative; margin: 0; font-weight: 400; cursor: pointer; }
+.ap-opts input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.ap-opts span { display: block; padding: 9px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.ap-opts input:checked + span { background: var(--a); border-color: var(--a); color: #fff; font-weight: 700; }
+.ap-opts input:focus-visible + span { outline: 3px solid var(--b); outline-offset: 2px; }
+.ap-call { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-left: 4px solid var(--b); }
+.ap-tally { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .92rem; }
+.ap-abs { margin: 8px 0; }
+
+/* stations d'entraînement (onglet des fiches) */
+.st-items label { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; margin: 0; border-top: 1px solid var(--line); font-weight: 400; cursor: pointer; }
+.st-items input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; }
+.st-imgs { margin: 14px 0; } .st-imgs summary { cursor: pointer; }
+.st-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.st-duo figure { margin: 0; } .st-duo img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #000; }
+.st-duo figcaption { text-align: center; font-weight: 600; margin-top: 6px; }
+@media (max-width: 480px) { .st-duo { grid-template-columns: 1fr; } }
+/* sur téléphone, un tableau large défile dans son cadre au lieu d'être coupé */
+@media (max-width: 720px) { .fiche-body table.grid { display: block; overflow-x: auto; } }
