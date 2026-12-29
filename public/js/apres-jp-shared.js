@@ -10,8 +10,8 @@ export function apresState(p, ended) {
 }
 // Une présence enregistrée après coup lève le blocage d'elle-même
 export const isBlocked = (p) => !!p && p.absence === 'bloque' && !p.checked_in_at;
-// Le retour ouvre les fiches tout de suite ; un absent excusé les a avec les points clés
-export const fichesFrom = (state, keypoints) => state === 'rendu' || (state === 'excuse' && !!keypoints);
+// Le retour ouvre les fiches tout de suite ; un absent excusé les a sans retour, puisqu'il n'a rien à évaluer
+export const fichesFrom = (state) => state === 'rendu' || state === 'excuse';
 
 // ---------- absence ----------
 export const MOTIFS = ['Empêchement personnel ou familial', 'Garde, stage ou cours', 'Problème de transport', 'Oubli ou erreur de date', 'Autre'];

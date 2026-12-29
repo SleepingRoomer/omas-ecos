@@ -11,7 +11,7 @@ const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; }
 const rows = async (db, sql, ...args) => (await db.prepare(sql).bind(...args).all()).results;
 
 const ROW = `SELECT p.id, p.jp_id, p.slot_id, p.first_name, p.last_name, p.status, p.checked_in_at, s.absence, s.justification, s.justified_at, s.retour,
-  j.keypoints_published AS k, j.name AS jp_name FROM jp_participants p JOIN jp_days j ON j.id = p.jp_id LEFT JOIN jp_suivi s ON s.participant_id = p.id`;
+  j.name AS jp_name FROM jp_participants p JOIN jp_days j ON j.id = p.jp_id LEFT JOIN jp_suivi s ON s.participant_id = p.id`;
 const rowOf = (db, id) => db.prepare(`${ROW} WHERE p.id = ?`).bind(id).first();
 
 // Lu à chaque requête d'un inscrit : son accès est-il suspendu ?
@@ -41,7 +41,7 @@ export async function apresOf(db, id) {
     return { state: null, fiches: !!r?.k };
   }
   const state = apresState(p, (await endedSlots(db, p.jp_id)).ended(p.slot_id));
-  return { state, fiches: fichesFrom(state, p.k) };
+  return { state, fiches: fichesFrom(state) };
 }
 
 export function registerApresJp(app, h) {
@@ -101,7 +101,7 @@ export function registerApresJp(app, h) {
   async function mailTargets(db, id, E, M) {
     const people = await all(db, `${ROW.replace('s.retour,', 's.retour, p.email, p.code,')} WHERE p.jp_id = ? AND p.status != 'annule' ORDER BY p.id`, id);
     const sent = new Set((await all(db, "SELECT DISTINCT ref FROM mail_log WHERE kind = ? AND status = 'sent'", M.kind)).map((r) => r.ref));
-    return M.targets(people.map((p) => { const state = apresState(p, E.ended(p.slot_id)); return { ...p, state, fiches: fichesFrom(state, p.k) }; }), sent);
+    return M.targets(people.map((p) => { const state = apresState(p, E.ended(p.slot_id)); return { ...p, state, fiches: fichesFrom(state) }; }), sent);
   }
   for (const [name, M] of Object.entries(MAILS)) {
     app.post(`/jp/:id/${name}-mail`, need('admin'), async (c) => {
