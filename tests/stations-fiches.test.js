@@ -30,6 +30,6 @@ test('chaque mannequin renvoie en https à son fabricant et à une fiche existan
   const ids = new Set(FICHES.map((f) => f.id));
   for (const m of MANNEQUINS) {
     assert.ok(ids.has(m.fiche), m.fiche);
-    assert.ok(['www.m3d-print.com', 'limbsandthings.com'].includes(new URL(m.url).hostname) && m.url.startsWith('https://'), m.url);
+    assert.ok(['www.adam-rouilly.co.uk', 'www.m3d-print.com', 'limbsandthings.com'].includes(new URL(m.url).hostname) && m.url.startsWith('https://'), m.url);
   }
 });

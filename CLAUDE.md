@@ -146,7 +146,7 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - Présents : le retour, envoyé une fois, ouvre les fiches procédures aussitôt (`fichesOpen`). `jp_retours` ne garde ni la personne ni l'heure : ne jamais ajouter de lien vers l'inscrit, c'est promis dans le formulaire. Seul `jp_suivi.projet` est nominatif (demande à être recontacté).
 
 - Stations d'entraînement de l'onglet des fiches : `src/stations-fiches-data.js`, ouvertes comme les fiches (`fichesOpen`), jamais dans `public/`. Les PDF (`DOCUMENTS`) sont dans `public/documents/`, fermé en direct (`isDocumentPath`) et servi par `/api/fiches/documents/:id`. Ni consigne de mannequin, ni document d'intervenant, ni image sans droits.
-- `MANNEQUINS` (même fichier) : simples liens vers les pages des fabricants (Medprint, Limbs & Things), rien n'est copié.
+- `MANNEQUINS` (même fichier) : simples liens vers les pages des fabricants (Adam,Rouilly AR402, mannequin officiel d'otoscopie, puis Medprint et Limbs & Things), rien n'est copié.
 - E-mail « fiches disponibles » : `src/fiches-mail.js`, bouton de l'onglet « Après la journée » (`POST /jp/:id/fiches-mail`), jamais automatique, une fois par personne (`mail_log`, type `fiches_jp`). Aux présents et aux excusés dont les fiches sont ouvertes, jamais aux absents bloqués ou à décider.
 
 ## Suivi des échanges et des binômes
