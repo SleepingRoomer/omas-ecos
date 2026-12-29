@@ -103,7 +103,7 @@ async function apercuTab(box, jp) {
         <p class="small muted">${esc(s.detail)}</p>
         ${s.key === 'jour' ? `<div class="ov-flags">
           ${flag('show_planning', 'Les inscrits voient leur groupe et leur parcours', 'Avec leur code : créneau, groupe et ordre de passage dans les ateliers.')}
-          ${flag('keypoints_published', 'Points clés publiés', 'Les points clés et les mini-grilles deviennent visibles pour les inscrits. À cocher le soir de la journée. Les fiches procédures, elles, s\'ouvrent quand un présent envoie son retour.')}</div>` : ''}</div>
+          ${flag('keypoints_published', 'Points clés publiés', 'Les points clés et les mini-grilles deviennent visibles pour les inscrits. À cocher le soir de la journée. Les fiches procédures, elles, s\'ouvrent quand un présent envoie son retour, ou quand un absent est excusé.')}</div>` : ''}</div>
       ${s.tab ? `<a class="btn ${s.key === R.next ? 'primary' : ''}" href="#/admin/jp/${jp.id}/${s.tab}">${s.action}</a>` : ''}</li>`).join('')}</ol>
     <p class="small muted">Chaque étape ouvre l'onglet correspondant. Tu peux revenir ici à tout moment avec « Vue d'ensemble ».</p>`;
   box.querySelectorAll('[data-k]').forEach((cb) => cb.addEventListener('change', async () => {
@@ -470,7 +470,7 @@ async function reglagesTab(box, jp) {
     <span><strong>${t}</strong><br><span class="small muted">${d}</span></span></label>`;
   box.innerHTML = `
     ${flag('show_planning', 'Les inscrits voient leur groupe et leur parcours', 'Avec leur code, ils voient leur créneau, leur groupe et l\'ordre de passage dans les ateliers.')}
-    ${flag('keypoints_published', 'Points clés publiés', 'Les points clés et les mini-grilles deviennent visibles pour les inscrits. À cocher le soir de la journée. Les fiches procédures, elles, s\'ouvrent quand un présent envoie son retour.')}
+    ${flag('keypoints_published', 'Points clés publiés', 'Les points clés et les mini-grilles deviennent visibles pour les inscrits. À cocher le soir de la journée. Les fiches procédures, elles, s\'ouvrent quand un présent envoie son retour, ou quand un absent est excusé.')}
     <form id="f" class="panel"><h2>Informations et durées</h2>
       <div class="grid cols-2"><div><label for="nm">Nom</label><input id="nm" name="name" value="${esc(jp.name)}"></div>
         <div><label>Jours</label><div id="jpsetdays"></div><p class="small muted">Un jour ajouté reçoit deux créneaux (9 h et 14 h) ; un jour retiré perd les siens, ses inscrits sont à replacer.</p></div>
@@ -675,7 +675,7 @@ export async function participantView(app) {
         ${a.points_cles ? `<h3>Points clés</h3><p>${nl(a.points_cles)}</p>` : ''}
         ${a.grille?.length ? `<h3>Les gestes à maîtriser</h3><ul>${a.grille.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
         ${a.references ? `<p class="small muted">Références : ${nl(a.references)}</p>` : ''}
-        ${!R.jp.keypoints_published ? '<p class="small faint">Les points clés arrivent le soir de la journée. Les fiches procédures s\'ouvrent une fois ton retour envoyé.</p>' : ''}</div></details>`).join('')}
+        ${!R.jp.keypoints_published ? `<p class="small faint">Les points clés arrivent le soir de la journée.${state.me?.fiches ? '' : ' Les fiches procédures s\'ouvrent une fois ton retour envoyé.'}</p>` : ''}</div></details>`).join('')}
     <div id="about"></div>
   </div>`;
   (await import('./apres-jp.js')).apresBanner(app.querySelector('#japres'));

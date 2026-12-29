@@ -16,12 +16,12 @@ test('état d\'un inscrit : jamais bloqué sans décision, et une présence corr
   assert.equal(isBlocked(null), false);
 });
 
-test('fiches : ouvertes par le retour, et à un excusé avec les points clés', () => {
-  assert.equal(fichesFrom('rendu', 0), true);
-  assert.equal(fichesFrom('retour', 1), false);
-  assert.equal(fichesFrom('excuse', 1), true);
-  assert.equal(fichesFrom('excuse', 0), false);
-  assert.equal(fichesFrom('a_verifier', 1), false);
+test('fiches : ouvertes par le retour, et à un excusé sans retour', () => {
+  assert.equal(fichesFrom('rendu'), true);
+  assert.equal(fichesFrom('retour'), false);
+  assert.equal(fichesFrom('excuse'), true);
+  assert.equal(fichesFrom('bloque'), false);
+  assert.equal(fichesFrom('a_verifier'), false);
 });
 
 test('justification : motif, « avais-tu prévenu » et explication obligatoires', () => {

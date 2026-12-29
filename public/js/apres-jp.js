@@ -53,6 +53,7 @@ export function apresBanner(box) {
   const s = appState.me?.apres;
   box.innerHTML = s === 'retour' ? `<div class="panel ap-call"><div><strong>Ton retour ouvre les fiches procédures</strong><div class="small muted">Quelques minutes, sans ton nom. Sois le plus critique possible.</div></div><a class="btn primary" href="#/retour">Donner mon retour</a></div>`
     : s === 'rendu' ? '<div class="panel ap-call"><div><strong>Merci pour ton retour</strong><div class="small muted">Les fiches procédures te sont ouvertes.</div></div><a class="btn primary" href="#/fiches">Voir les fiches</a></div>'
+    : s === 'excuse' ? '<div class="panel ap-call"><div><strong>Ton absence est excusée</strong><div class="small muted">Les fiches procédures te sont ouvertes.</div></div><a class="btn primary" href="#/fiches">Voir les fiches</a></div>'
     : s === 'a_verifier' ? '<p class="alert warn">Ta présence n\'a pas été enregistrée à l\'accueil. Si tu étais là, réponds à l\'e-mail des organisateurs : ils la corrigeront, et tu pourras donner ton retour et ouvrir les fiches procédures.</p>' : '';
 }
 
@@ -156,7 +157,7 @@ export async function apresTab(box, jp) {
       <div><div class="v">${D.retours.length}<span class="faint"> / ${D.presents}</span></div><div class="l">retours reçus</div></div><div><div class="v">${D.projet.length}</div><div class="l">à recontacter pour le projet</div></div></div>
 
     <h2>Absents</h2>
-    <p class="small muted">Ce sont les inscrits non émargés. Si quelqu'un était là, corrige sa présence dans l'onglet <a href="#/admin/jp/${jp.id}/emargement">Émargement</a> : il sort de cette liste. Excuse d'abord ceux qui avaient prévenu, puis bloque les autres. Un accès suspendu ne montre plus que le message et le formulaire de justification.</p>
+    <p class="small muted">Ce sont les inscrits non émargés. Si quelqu'un était là, corrige sa présence dans l'onglet <a href="#/admin/jp/${jp.id}/emargement">Émargement</a> : il sort de cette liste. Excuse d'abord ceux qui avaient prévenu (les fiches leur sont ouvertes), puis bloque les autres. Un accès suspendu ne montre plus que le message et le formulaire de justification.</p>
     ${todo.length ? `<button class="danger" id="ap-all">Bloquer ${todo.length > 1 ? `les ${todo.length} absents` : 'l\'absent'} à décider</button>` : ''}
     ${D.absents.map((p) => `<div class="panel ap-abs"><div class="row between"><div><strong>${esc(byName(p))}</strong> ${DECISION[p.absence] || '<span class="pill warn">À décider</span>'}
         <div class="small muted">${esc(slotName(p.slot_id))}</div></div>
@@ -165,7 +166,7 @@ export async function apresTab(box, jp) {
     ${D.mail.ready && D.mail.absence ? `<p class="small muted">Bloquer ne prévient personne. Cet e-mail donne aux absents bloqués le lien du formulaire, une seule fois chacun.</p><button id="ap-mail-abs">Écrire ${D.mail.absence > 1 ? `aux ${D.mail.absence} absents bloqués` : 'à l\'absent bloqué'}</button>` : ''}
 
     <h2>E-mail aux étudiants</h2>
-    <p class="small muted">« Les fiches procédures sont disponibles », avec le lien personnel de chacun. Il part aux présents, et aux excusés si les points clés sont publiés. Les absents bloqués ou à décider ne le reçoivent pas. Personne ne le reçoit deux fois.</p>
+    <p class="small muted">« Les fiches procédures sont disponibles », avec le lien personnel de chacun. Il part aux présents, et aux absents excusés, qui ont les fiches sans donner de retour. Les absents bloqués ou à décider ne le reçoivent pas. Personne ne le reçoit deux fois.</p>
     ${!D.mail.ready ? '<p class="alert warn">Les e-mails ne sont pas configurés.</p>' : D.mail.n ? `<button class="primary" id="ap-mail">Envoyer à ${D.mail.n} étudiant${D.mail.n > 1 ? 's' : ''}</button>${D.mail.retour ? `<p class="small muted">Dont ${D.mail.retour} qui ${D.mail.retour > 1 ? 'doivent' : 'doit'} encore donner un retour : l'e-mail le demande.</p>` : ''}` : '<p class="muted">Personne à prévenir pour l\'instant.</p>'}
 
     <div class="row between"><h2>Retours</h2>${D.retours.length ? '<button class="small" id="ap-csv">Exporter (CSV)</button>' : ''}</div>
