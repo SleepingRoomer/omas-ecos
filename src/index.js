@@ -1,3 +1,4 @@
+import { isDocumentPath } from './stations-fiches-data.js';
 import { Hono } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
@@ -12,7 +13,7 @@ import { registerJpRequests } from './demandes-jp.js';
 import { registerEmargementJp, jpByAccueilCode } from './emargement-jp.js';
 import { registerBenevoles } from './benevoles.js';
 import { registerBanque } from './banque.js';
-import { registerProgression, fichesOpen } from './progression.js';
+import { registerProgression } from './progression.js';
 import { registerMail, notifier } from './mail.js';
 import { examState, loadExamState, closedMessage } from './state.js';
 import { registerSystem, nightly, hourly } from './system.js';
@@ -32,6 +33,7 @@ import { registerJpWishes } from './voeux-jp.js';
 import { registerJpSwaps } from './echanges-jp.js';
 import { registerJpDuos } from './binomes-jp.js';
 import { canonicalRedirect } from './domain.js';
+import { registerApresJp, participantBlocked, apresOf } from './apres-jp.js';
 import { registerLinks, shortLinkResponse } from './links.js';
 
 const app = new Hono().basePath('/api');
@@ -134,6 +136,8 @@ app.use('*', async (c, next) => {
     const s = await one(c.env.DB, 'SELECT * FROM auth_sessions WHERE token = ? AND expires_at > ?', token, new Date().toISOString());
     // un rédacteur peut être responsable de rédaction : mêmes droits que les organisateurs sur les stations, rien d'autre
     if (s?.kind === 'auteur') s.lead = (await leadIds(c.env.DB)).includes(Number(s.subject_id));
+    // absent d'une journée procédure : accès suspendu, seule la page de justification répond (src/apres-jp.js)
+    if (s?.kind === 'participant') s.blocked = await participantBlocked(c.env.DB, s.subject_id);
     if (s) c.set('session', s);
   }
   await next();
@@ -147,6 +151,7 @@ const need = (...kinds) => async (c, next) => {
   const s = c.get('session');
   if (!s) throw httpError(401, 'Connexion requise');
   if (!kinds.includes(s.kind) && !(kinds.includes('lead') && s.kind === 'auteur' && s.lead)) throw httpError(403, 'Accès refusé');
+  if (s.blocked && !kinds.includes('bloque')) throw httpError(403, 'Ton accès est en pause : recharge la page.');
   await next();
 };
 
@@ -271,7 +276,8 @@ app.post('/logout', async (c) => {
 app.get('/me', async (c) => {
   const s = c.get('session');
   if (!s) return c.json({ kind: null });
-  return c.json({ kind: s.kind, name: s.name, subject_id: s.subject_id, lead: !!s.lead, ...(s.kind === 'participant' ? { fiches: await fichesOpen(c.env.DB, s) } : {}) });
+  const apres = s.kind === 'participant' && !s.blocked ? await apresOf(c.env.DB, s.subject_id) : null;
+  return c.json({ kind: s.kind, name: s.name, subject_id: s.subject_id, lead: !!s.lead, ...(s.blocked ? { blocked: true } : {}), ...(apres ? { fiches: apres.fiches, apres: apres.state } : {}) });
 });
 
 // ---------- sessions d'ECOS (examens) ----------
@@ -1092,6 +1098,7 @@ registerJpSwaps(app, { need, httpError, all, one, run, genCode });
 registerJpDuos(app, { need, httpError, all, one, run, genCode });
 registerJpRequests(app, { need, httpError, all, one });
 registerEmargementJp(app, { need, httpError, all, one, run, genCode });
+registerApresJp(app, { need, httpError, all, one, run });
 registerLinks(app, { need, httpError });
 
 app.all('*', () => { throw httpError(404, 'Route inconnue'); });
@@ -1103,6 +1110,8 @@ export default {
   fetch: async (request, env, ctx) => {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) return app.fetch(request, env, ctx);
+    // les documents des fiches passent par /api/fiches/documents, qui vérifie la connexion
+    if (isDocumentPath(url.pathname)) return new Response('Page introuvable', { status: 404 });
     const moved = canonicalRedirect(request, env);
     if (moved) return moved;
     if (url.pathname !== '/') {

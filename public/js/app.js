@@ -18,7 +18,7 @@ function renderNav() {
       : [['#/redaction', 'Mes stations et ateliers']],
     evaluateur: [['#/eval', 'Ma salle']],
     etudiant: [['#/resultats', 'Mon espace'], ['#/fiches', 'Fiches procédures', 'Fiches']],
-    participant: [['#/journee', 'Ma journée'], ...(state.me?.fiches ? [['#/fiches', 'Fiches procédures', 'Fiches']] : [])],
+    participant: state.me?.blocked ? [] : [['#/journee', 'Ma journée'], ...(state.me?.apres === 'retour' ? [['#/retour', 'Mon retour', 'Retour']] : []), ...(state.me?.fiches ? [['#/fiches', 'Fiches procédures', 'Fiches']] : [])],
     benevole: [['#/benevole', 'Mon espace']],
     accueil_jp: [['#/emargement', 'Émargement'], ['#/rotation', 'Rotation']],
     accueil: [['#/accueil', 'Émargement'], ['#/brief', 'Brief'], ['#/conduite', 'Chrono'], ['#/etiquettes', 'Étiquettes']],
@@ -136,6 +136,7 @@ const routes = [
   [/^#\/benevole$/, 'benevole', async () => (await import('./benevoles.js')).volunteerSpace(app)],
   [/^#\/calibration\/(\d+)$/, ['admin', 'benevole'], async (m) => (await import('./benevoles.js')).calibrationView(app, m[1], state.me.kind)],
   [/^#\/fiches$/, ['etudiant', 'participant', 'admin', 'benevole', 'auteur'], async () => (await import('./fiches.js')).fichesView(app)],
+  [/^#\/fiches\/stations\/([\w-]+)$/, ['etudiant', 'participant', 'admin', 'benevole', 'auteur'], async (m) => (await import('./fiches.js')).stationView(app, m[1])],
   [/^#\/fiches\/([\w-]+)$/, ['etudiant', 'participant', 'admin', 'benevole', 'auteur'], async (m) => (await import('./fiches.js')).ficheView(app, m[1])],
   [/^#\/admin\/banque(?:\/(\d+))?$/, 'admin', async (m) => (await import('./bank.js')).bankView(app, m[1])],
   [/^#\/admin\/benevoles$/, 'admin', async () => (await import('./benevoles.js')).engagementView(app)],
@@ -147,6 +148,7 @@ const routes = [
   [/^#\/admin\/session\/(\d+)(?:\/([\w-]+))?$/, 'admin', async (m) => (await import('./admin.js')).examView(app, m[1], m[2] || 'bord')],
   [/^#\/admin\/jp\/(\d+)(?:\/(\w+))?$/, 'admin', async (m) => (await import('./jp.js')).jpView(app, m[1], m[2] || 'apercu')],
   [/^#\/atelier\/(\d+)$/, ['admin', 'auteur'], async (m) => (await import('./jp.js')).atelierEditor(app, m[1])],
+  [/^#\/retour$/, 'participant', async () => (await import('./apres-jp.js')).retourView(app)],
   [/^#\/journee$/, 'participant', async () => (await import('./jp.js')).participantView(app)],
   [/^#\/admin\/personnes$/, 'admin', async () => (await import('./admin.js')).peopleView(app)],
   [/^#\/admin$/, 'admin', async () => (await import('./admin.js')).examsView(app)],
@@ -180,6 +182,11 @@ export async function route() {
   pollBroadcast();
   pollLive();
   window.scrollTo(0, 0);
+  // absent d'une journée procédure : une seule page tant que l'accès est suspendu (le serveur refuse tout le reste)
+  if (state.me.blocked && hash !== '#/confidentialite') {
+    try { await (await import('./apres-jp.js')).absenceView(app); } catch (err) { app.innerHTML = `<div class="alert error">${esc(err.message)}</div>`; }
+    return;
+  }
   for (const [re, kinds, fn] of routes) {
     const m = hash.match(re);
     if (!m) continue;

@@ -51,7 +51,7 @@ export const jpRowActions = {
 
 // ---------- une journée ----------
 
-const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['demandes', 'Échanges et binômes'], ['planning', 'Groupes et rotations'], ['emargement', 'Émargement'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
+const TABS = [['apercu', 'Vue d\'ensemble'], ['ateliers', 'Ateliers'], ['intervenants', 'Intervenants'], ['benevoles', 'Bénévoles'], ['inscrits', 'Inscrits et créneaux'], ['demandes', 'Échanges et binômes'], ['planning', 'Groupes et rotations'], ['emargement', 'Émargement'], ['apres', 'Après la journée'], ['materiel', 'Matériel'], ['reglages', 'Réglages']];
 
 export async function jpView(app, id, tab) {
   const jp = await api(`/jp/${id}`);
@@ -59,16 +59,20 @@ export async function jpView(app, id, tab) {
   if (tab === 'affiches') return printPosters(app, jp);
   if (!TABS.some(([k]) => k === tab)) tab = 'apercu';
   setTitle(jp.name);
+  // dès le premier jour, « Après la journée » passe en deuxième : en fin de barre, on ne le voit pas
+  const begun = jpDays(jp)[0] && jpDays(jp)[0] <= parisToday();
+  const tabs = begun ? [TABS[0], ...TABS.filter(([k]) => k === 'apres'), ...TABS.slice(1).filter(([k]) => k !== 'apres')] : TABS;
   app.innerHTML = `
     <a class="back" href="#/admin">Toutes les sessions</a>
     <div class="row between" style="align-items:flex-end"><div><h1>${esc(jp.name)}</h1><p class="muted" style="margin:6px 0 0">${dates(jp)}</p></div>
       <div class="row">${jp.keypoints_published ? '<span class="pill ink">Points clés publiés</span>' : ''}</div></div>
-    <nav class="tabs">${TABS.map(([k, l]) => `<a href="#/admin/jp/${id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
+    <nav class="tabs">${tabs.map(([k, l]) => `<a href="#/admin/jp/${id}/${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
     <div id="tab"></div>`;
   const box = app.querySelector('#tab');
   if (tab === 'intervenants') { (await import('./intervenants.js')).intervenantsTab(box, jp); return; }
   if (tab === 'benevoles') { (await import('./benevoles-jp.js')).jpBenevolesTab(box, jp); return; }
   if (tab === 'demandes') { await (await import('./demandes-jp.js')).requestsTab(box, jp); return; }
+  if (tab === 'apres') { await (await import('./apres-jp.js')).apresTab(box, jp); return; }
   if (tab === 'emargement') { await (await import('./emargement-jp.js')).jpEmargementTab(box, jp.id); return; }
   ({ apercu: apercuTab, ateliers: ateliersTab, inscrits: inscritsTab, planning: planningTab, materiel: materielTab, reglages: reglagesTab }[tab] || apercuTab)(box, jp);
 }
@@ -99,7 +103,7 @@ async function apercuTab(box, jp) {
         <p class="small muted">${esc(s.detail)}</p>
         ${s.key === 'jour' ? `<div class="ov-flags">
           ${flag('show_planning', 'Les inscrits voient leur groupe et leur parcours', 'Avec leur code : créneau, groupe et ordre de passage dans les ateliers.')}
-          ${flag('keypoints_published', 'Points clés publiés', 'Les points clés, les mini-grilles et l\'onglet « Fiches procédures » deviennent visibles pour les inscrits. À cocher le soir de la journée.')}</div>` : ''}</div>
+          ${flag('keypoints_published', 'Points clés publiés', 'Les points clés et les mini-grilles deviennent visibles pour les inscrits. À cocher le soir de la journée. Les fiches procédures, elles, s\'ouvrent quand un présent envoie son retour.')}</div>` : ''}</div>
       ${s.tab ? `<a class="btn ${s.key === R.next ? 'primary' : ''}" href="#/admin/jp/${jp.id}/${s.tab}">${s.action}</a>` : ''}</li>`).join('')}</ol>
     <p class="small muted">Chaque étape ouvre l'onglet correspondant. Tu peux revenir ici à tout moment avec « Vue d'ensemble ».</p>`;
   box.querySelectorAll('[data-k]').forEach((cb) => cb.addEventListener('change', async () => {
@@ -466,7 +470,7 @@ async function reglagesTab(box, jp) {
     <span><strong>${t}</strong><br><span class="small muted">${d}</span></span></label>`;
   box.innerHTML = `
     ${flag('show_planning', 'Les inscrits voient leur groupe et leur parcours', 'Avec leur code, ils voient leur créneau, leur groupe et l\'ordre de passage dans les ateliers.')}
-    ${flag('keypoints_published', 'Points clés publiés', 'Les points clés, les mini-grilles et l\'onglet « Fiches procédures » deviennent visibles pour les inscrits. À cocher le soir de la journée.')}
+    ${flag('keypoints_published', 'Points clés publiés', 'Les points clés et les mini-grilles deviennent visibles pour les inscrits. À cocher le soir de la journée. Les fiches procédures, elles, s\'ouvrent quand un présent envoie son retour.')}
     <form id="f" class="panel"><h2>Informations et durées</h2>
       <div class="grid cols-2"><div><label for="nm">Nom</label><input id="nm" name="name" value="${esc(jp.name)}"></div>
         <div><label>Jours</label><div id="jpsetdays"></div><p class="small muted">Un jour ajouté reçoit deux créneaux (9 h et 14 h) ; un jour retiré perd les siens, ses inscrits sont à replacer.</p></div>
@@ -649,6 +653,7 @@ export async function participantView(app) {
   app.innerHTML = `<div class="narrow">
     <div class="row between" style="align-items:flex-end"><div><h1>${esc(p.first_name)} ${esc(p.last_name)}</h1>
       <div class="muted" style="margin-top:4px">${esc(R.jp.name)}</div>${R.jp.place && !R.slot ? `<div style="margin-top:4px"><strong>Lieu :</strong> ${esc(R.jp.place)}</div>` : ''}</div></div>
+    <div id="japres"></div>
     ${R.slot ? `<section class="convoc">
         <div class="convoc-main"><div class="kicker">Ta convocation</div>
           <div class="date">${esc(longDate(R.slot.day))}</div><div class="hour">${hm(R.slot.convocation)}</div>
@@ -670,9 +675,10 @@ export async function participantView(app) {
         ${a.points_cles ? `<h3>Points clés</h3><p>${nl(a.points_cles)}</p>` : ''}
         ${a.grille?.length ? `<h3>Les gestes à maîtriser</h3><ul>${a.grille.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}
         ${a.references ? `<p class="small muted">Références : ${nl(a.references)}</p>` : ''}
-        ${!R.jp.keypoints_published ? '<p class="small faint">Les points clés et les fiches procédures arrivent le soir de la journée.</p>' : ''}</div></details>`).join('')}
+        ${!R.jp.keypoints_published ? '<p class="small faint">Les points clés arrivent le soir de la journée. Les fiches procédures s\'ouvrent une fois ton retour envoyé.</p>' : ''}</div></details>`).join('')}
     <div id="about"></div>
   </div>`;
+  (await import('./apres-jp.js')).apresBanner(app.querySelector('#japres'));
   let qrGrid = null;
   const qrReady = !R.slot ? null : (async () => {
     const [K, M] = await Promise.all([api('/me/checkin'), import('./qr-emargement.js')]);

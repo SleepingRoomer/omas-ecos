@@ -73,6 +73,8 @@ export async function rgpdPurge(env, { now = Date.now() } = {}) {
   out.intervenants = iv?.meta?.changes ?? 0;
   const bj = await db.prepare('DELETE FROM jp_benevoles WHERE jp_id IN (SELECT id FROM jp_days WHERE COALESCE(ends_on, starts_on) < ?)').bind(cutoff).run().catch(() => null);
   out.benevoles_jp = bj?.meta?.changes ?? 0;
+  // justifications d'absence : même durée
+  await db.prepare('UPDATE jp_suivi SET justification = NULL WHERE justification IS NOT NULL AND jp_id IN (SELECT id FROM jp_days WHERE COALESCE(ends_on, starts_on) < ?)').bind(cutoff).run().catch(() => null);
   return out;
 }
 

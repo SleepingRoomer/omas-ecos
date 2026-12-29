@@ -1,25 +1,49 @@
 // Fiches procédures (membres connectés) et progression d'un étudiant d'une session à l'autre
 import { FICHES, FICHES_META } from './fiches-data.js';
+import { STATIONS, DOCUMENTS, MANNEQUINS } from './stations-fiches-data.js';
 import { emailHash } from './rgpd.js';
+import { apresOf } from './apres-jp.js';
 
-// Tous les membres lisent les fiches, sauf un inscrit de journée procédure tant que les points clés ne sont pas publiés
+// Tous les membres lisent les fiches. Un inscrit de journée procédure les ouvre en envoyant son retour (src/apres-jp.js).
 export async function fichesOpen(db, session) {
   if (session.kind !== 'participant') return true;
-  const r = await db.prepare('SELECT j.keypoints_published AS k FROM jp_participants p JOIN jp_days j ON j.id = p.jp_id WHERE p.id = ?').bind(session.subject_id).first();
-  return !!r?.k;
+  return (await apresOf(db, session.subject_id)).fiches;
 }
 
 export function registerProgression(app, h) {
   const { need, httpError, all, one } = h;
   const MEMBERS = ['etudiant', 'participant', 'admin', 'benevole', 'auteur'];
 
-  // Inscrits d'une journée procédure : fiches ouvertes avec les points clés (case cochée le soir de la journée)
   const openFor = async (c) => {
     if (await fichesOpen(c.env.DB, c.get('session'))) return;
-    throw httpError(403, 'Les fiches procédures seront disponibles après ta journée.');
+    throw httpError(403, 'Les fiches procédures s\'ouvrent après ta journée, une fois ton retour envoyé.');
   };
 
-  app.get('/fiches', need(...MEMBERS), async (c) => { await openFor(c); return c.json({ meta: FICHES_META, fiches: FICHES.map(({ html, ...f }) => f) }); });
+  app.get('/fiches', need(...MEMBERS), async (c) => { await openFor(c); return c.json({ meta: FICHES_META, fiches: FICHES.map(({ html, ...f }) => f), stations: STATIONS.map(({ id, fiche, title, sub }) => ({ id, fiche, title, sub })), documents: DOCUMENTS.map(({ file, ...d }) => d), mannequins: MANNEQUINS }); });
+  // public/documents ne s'ouvre pas en direct : le fichier passe par ici, après le contrôle d'accès
+  const sendFile = async (c, file, type) => {
+    const f = await c.env.ASSETS.fetch(new Request(new URL(`/documents/${file}`, c.req.url)));
+    if (!f.ok || !(f.headers.get('Content-Type') || '').startsWith(type)) throw httpError(404, 'Document introuvable');
+    return new Response(f.body, { headers: { 'Content-Type': type, 'Content-Disposition': `inline; filename="${file}"` } });
+  };
+  app.get('/fiches/documents/:id', need(...MEMBERS), async (c) => {
+    await openFor(c);
+    const d = DOCUMENTS.find((x) => x.id === c.req.param('id'));
+    if (!d) throw httpError(404, 'Document introuvable');
+    return sendFile(c, d.file, 'application/pdf');
+  });
+  app.get('/fiches/stations/:id/images/:n', need(...MEMBERS), async (c) => {
+    await openFor(c);
+    const img = STATIONS.find((x) => x.id === c.req.param('id'))?.images?.[Number(c.req.param('n'))];
+    if (!img) throw httpError(404, 'Image introuvable');
+    return sendFile(c, img.file, 'image/jpeg');
+  });
+  app.get('/fiches/stations/:id', need(...MEMBERS), async (c) => {
+    await openFor(c);
+    const s = STATIONS.find((x) => x.id === c.req.param('id'));
+    if (!s) throw httpError(404, 'Station introuvable');
+    return c.json({ ...s, images: (s.images || []).map(({ label }) => label) });
+  });
   app.get('/fiches/:id', need(...MEMBERS), async (c) => {
     await openFor(c);
     const i = FICHES.findIndex((f) => f.id === c.req.param('id'));

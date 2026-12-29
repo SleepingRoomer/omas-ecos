@@ -140,6 +140,15 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - Deux inscrits du même créneau, par code accepté, un seul binôme par personne. `formGroups` (testé) place les binômes d'abord, puis chacun dans le groupe le moins rempli.
 - `syncDuos` annule un binôme dès que les créneaux diffèrent, qu'une inscription est annulée ou supprimée. L'autre est prévenu (`binome_jp`, réglage `auto_swap`) après un échange ou un changement fait sur un inscrit, pas après une opération en masse.
 
+## Après une journée procédure (absents, retours, projet)
+- `src/apres-jp.js`, `public/js/apres-jp.js`, règles dans `public/js/apres-jp-shared.js` (testées), migration 0024 (`jp_suivi`, `jp_retours`). Sans la migration, tout marche comme avant.
+- Absents : non émargés dont la demi-journée est finie. Jamais bloqués tout seuls, c'est l'organisateur qui excuse ou bloque (onglet « Après la journée »). Un inscrit bloqué ne reçoit que la page de justification : `need` refuse toute route qui n'accepte pas `bloque`. L'émarger après coup le débloque (`isBlocked`).
+- Présents : le retour, envoyé une fois, ouvre les fiches procédures aussitôt (`fichesOpen`). `jp_retours` ne garde ni la personne ni l'heure : ne jamais ajouter de lien vers l'inscrit, c'est promis dans le formulaire. Seul `jp_suivi.projet` est nominatif (demande à être recontacté).
+
+- Stations d'entraînement de l'onglet des fiches : `src/stations-fiches-data.js`, ouvertes comme les fiches (`fichesOpen`), jamais dans `public/`. Les PDF (`DOCUMENTS`) sont dans `public/documents/`, fermé en direct (`isDocumentPath`) et servi par `/api/fiches/documents/:id`. Ni consigne de mannequin, ni document d'intervenant, ni image sans droits.
+- `MANNEQUINS` (même fichier) : simples liens vers les pages des fabricants (Medprint, Limbs & Things), rien n'est copié.
+- E-mail « fiches disponibles » : `src/fiches-mail.js`, bouton de l'onglet « Après la journée » (`POST /jp/:id/fiches-mail`), jamais automatique, une fois par personne (`mail_log`, type `fiches_jp`). Aux présents et aux excusés dont les fiches sont ouvertes, jamais aux absents bloqués ou à décider.
+
 ## Suivi des échanges et des binômes
 - Onglet « Échanges et binômes » d'une journée procédure : `src/demandes-jp.js`, `public/js/demandes-jp.js`, calculs dans jp-shared.js (`requestCounts`, `swapDemand`, `swapMatches`, testés). Lit `jp_swaps` et `jp_duos` ; la fin d'une demande et sa raison sont dans `jp_request_log` (migration 0022).
 - Toute action qui ferme une demande relève les demandes ouvertes avant (`openRequests`) puis note la raison après (`logClosed`), sans jamais bloquer l'action. Les codes n'apparaissent pas dans le suivi. Supprimer un inscrit efface aussi ses demandes.
