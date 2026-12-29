@@ -89,7 +89,7 @@ export async function retourView(app) {
     <h2>La journée en général</h2>
     <section class="panel">${block('general', GENERAL_Q)}</section>
     <h2>Un projet, ton avis</h2>
-    <section class="panel"><p style="margin-top:0">Une fois par mois, nous mettrions <strong>6 salles</strong> à disposition de <strong>6 groupes de 3 D3</strong>. Vous créez vous-mêmes les stations et vous vous les faites passer, en tournantes.</p>
+    <section class="panel"><p style="margin-top:0">Une fois par mois, nous mettrions <strong>6 salles</strong> à disposition de <strong>6 groupes de 3 D4</strong>. Vous créez vous-mêmes les stations et vous vous les faites passer, en tournantes.</p>
       ${choice('projet', 'interet', ...PROJET_Q.interet)}
       <div id="pj" ${['oui', 'peut-etre'].includes(D.projet.interet) ? '' : 'hidden'}>${['ecrire', 'groupe', 'rythme'].map((k) => choice('projet', k, ...PROJET_Q[k])).join('')}
         ${choice('projet', 'moments', 'Quand pourrais-tu venir ? (plusieurs choix possibles)', MOMENTS, true)}
@@ -176,7 +176,7 @@ export async function apresTab(box, jp) {
         <details><summary>Intervenants, créneau par créneau</summary>${D.slots.map((s) => { const x = l.filter((r) => r.slot_id === s.id); return x.length ? line(`${slotName(s.id)}${s.team[a.id]?.length ? ` : ${s.team[a.id].join(', ')}` : ''}`, `<strong>${note(mean(x.map((r) => r.intervenants)))}</strong>`) : ''; }).join('')}</details></section>`; }).join('')}`
       : '<p class="muted">Aucun retour pour l\'instant.</p>'}
 
-    <h2>Projet : 6 salles, 6 groupes de 3 D3, une fois par mois</h2>
+    <h2>Projet : 6 salles, 6 groupes de 3 D4, une fois par mois</h2>
     ${projet.length ? `<section class="panel">${Object.entries(PROJET_Q).map(([k, [l, o]]) => line(l, count(projet.map((x) => x[k]), o))).join('')}${line('Quand pourrais-tu venir ?', count(projet.map((x) => x.moments || []), MOMENTS))}
       ${texts(PROJET_TEXTE, projet.map((x) => ({ t: x.texte, s: x.slot_id })))}</section>` : '<p class="muted">Aucune réponse pour l\'instant.</p>'}
     ${D.projet.length ? `<section class="panel"><h3 style="margin-top:0">À recontacter</h3><ul>${D.projet.map((p) => `<li>${esc(byName(p))}${p.email ? `, ${esc(p.email)}` : ''}${p.phone ? `, ${esc(p.phone)}` : ''}</li>`).join('')}</ul></section>` : ''}`;
