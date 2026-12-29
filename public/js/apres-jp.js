@@ -162,6 +162,7 @@ export async function apresTab(box, jp) {
         <div class="small muted">${esc(slotName(p.slot_id))}</div></div>
         <div class="row">${p.absence !== 'excuse' ? `<button class="small" data-id="${p.id}" data-to="excuse">${p.absence ? 'Accepter et débloquer' : 'Excuser'}</button>` : ''}${p.absence !== 'bloque' ? `<button class="small danger" data-id="${p.id}" data-to="bloque">Bloquer</button>` : ''}</div></div>
       ${p.justification ? `<p style="margin-bottom:0"><strong>${esc(p.justification.motif)}</strong>, ${p.justification.prevenu === 'oui' ? 'dit avoir prévenu' : 'n\'avait pas prévenu'}<br>${nl(p.justification.texte)}</p>` : p.absence === 'bloque' ? '<p class="small muted" style="margin-bottom:0">Pas encore de justification.</p>' : ''}</div>`).join('') || '<p class="muted">Aucun absent pour l\'instant.</p>'}
+    ${D.mail.ready && D.mail.absence ? `<p class="small muted">Bloquer ne prévient personne. Cet e-mail donne aux absents bloqués le lien du formulaire, une seule fois chacun.</p><button id="ap-mail-abs">Écrire ${D.mail.absence > 1 ? `aux ${D.mail.absence} absents bloqués` : 'à l\'absent bloqué'}</button>` : ''}
 
     <h2>E-mail aux étudiants</h2>
     <p class="small muted">« Les fiches procédures sont disponibles », avec le lien personnel de chacun. Il part aux présents, et aux excusés si les points clés sont publiés. Les absents bloqués ou à décider ne le reçoivent pas. Personne ne le reçoit deux fois.</p>
@@ -186,15 +187,17 @@ export async function apresTab(box, jp) {
     const p = D.absents.find((x) => String(x.id) === b.dataset.id);
     if (b.dataset.to === 'excuse' || ask([p])) decide([p.id], b.dataset.to);
   }));
-  box.querySelector('#ap-mail')?.addEventListener('click', async (e) => {
-    if (!confirmBox(`Envoyer l'e-mail à ${D.mail.n} étudiant${D.mail.n > 1 ? 's' : ''} ? Il part tout de suite.`)) return;
+  const mailButton = (sel, path, n, who) => box.querySelector(sel)?.addEventListener('click', async (e) => {
+    if (!confirmBox(`Envoyer l'e-mail à ${n} ${who}${n > 1 ? 's' : ''} ? Il part tout de suite.`)) return;
     e.target.disabled = true;
     try {
-      const r = await api(`/jp/${jp.id}/fiches-mail`, { method: 'POST', body: { n: D.mail.n } });
+      const r = await api(`/jp/${jp.id}/${path}`, { method: 'POST', body: { n } });
       toast(`${r.sent} e-mail${r.sent > 1 ? 's' : ''} envoyé${r.sent > 1 ? 's' : ''}${r.skipped ? `, ${r.skipped} non envoyés` : ''}${r.failed ? `, ${r.failed} en échec` : ''}`, r.sent ? undefined : 'error');
     } catch (err) { toast(err.message, 'error'); }
     apresTab(box, jp);
   });
+  mailButton('#ap-mail', 'fiches-mail', D.mail.n, 'étudiant');
+  mailButton('#ap-mail-abs', 'absence-mail', D.mail.absence, 'absent');
   box.querySelector('#ap-csv')?.addEventListener('click', () => {
     const cols = [
       ...[...GENERAL_Q.stars, ...GENERAL_Q.choice, ...GENERAL_Q.texts].map(([k, l]) => [`Général : ${l}`, (r) => r.answers.general?.[k]]),

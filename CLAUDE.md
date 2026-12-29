@@ -148,6 +148,7 @@ Pour repartir d'une base vide : arrêter le serveur, supprimer `.wrangler/state`
 - Stations d'entraînement de l'onglet des fiches : `src/stations-fiches-data.js`, ouvertes comme les fiches (`fichesOpen`), jamais dans `public/`. Les PDF (`DOCUMENTS`) sont dans `public/documents/`, fermé en direct (`isDocumentPath`) et servi par `/api/fiches/documents/:id`. Ni consigne de mannequin, ni document d'intervenant, ni image sans droits.
 - `MANNEQUINS` (même fichier) : simples liens vers les pages des fabricants (Adam,Rouilly AR402, mannequin officiel d'otoscopie, puis Medprint et Limbs & Things), rien n'est copié.
 - E-mail « fiches disponibles » : `src/fiches-mail.js`, bouton de l'onglet « Après la journée » (`POST /jp/:id/fiches-mail`), jamais automatique, une fois par personne (`mail_log`, type `fiches_jp`). Aux présents et aux excusés dont les fiches sont ouvertes, jamais aux absents bloqués ou à décider.
+- E-mail aux absents : `src/absence-mail.js`, bouton du même onglet (`POST /jp/:id/absence-mail`), une fois par personne (type `absence_jp`), seulement aux bloqués sans justification. Ton bienveillant, à garder.
 
 ## Suivi des échanges et des binômes
 - Onglet « Échanges et binômes » d'une journée procédure : `src/demandes-jp.js`, `public/js/demandes-jp.js`, calculs dans jp-shared.js (`requestCounts`, `swapDemand`, `swapMatches`, testés). Lit `jp_swaps` et `jp_duos` ; la fin d'une demande et sa raison sont dans `jp_request_log` (migration 0022).
